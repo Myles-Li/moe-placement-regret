@@ -92,6 +92,10 @@ The paper gives a strict, very small improvement on one for **all** capacities. 
 
 ## Lean and PDF
 
+> *I need someone to Lean on*
+
+[Placement.lean](Placement.lean) and [TripleTrade.lean](TripleTrade.lean) use different representations of an expert layout. A useful next step is to connect them so Lean can verify both sides of the quarter-visit result in one theorem.
+
 With Elan and Lake, prepare the pinned dependencies in a fresh checkout. Downloads can be large. If these dependencies are already built and on LEAN_PATH, skip preparation and run `python -B check.py lean lean`. The default launcher is lake env lean.
 
 ```sh
