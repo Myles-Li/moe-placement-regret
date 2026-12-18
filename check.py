@@ -27,13 +27,13 @@ def finite():
         run([sys.executable,'-B','verify.py',str(file)])
         run([sys.executable,'-B','crosscheck.py'])
         run([sys.executable,'-B','table16.py'])
-        for module in ('capacity4','plan16','tight','risk','test_risk','identity'):
+        for module in ('capacity4','plan16','tight','risk','test_risk','identity','triples','triple_summary'):
             run([sys.executable,'-B',module+'.py'])
         run([sys.executable,'-B','strict.py'])
 
 def lean(cmd):
     os.environ['LEAN_NUM_THREADS']='1'
-    for path in map(Path,['Placement.lean','Strict.lean','Weighted.lean','Parity.lean','Sixteen.lean']):
+    for path in map(Path,['Placement.lean','Strict.lean','Weighted.lean','Parity.lean','TripleTrade.lean','Sixteen.lean']):
         code=path.read_bytes()
         names=set(re.findall(r'^#print axioms (\w+)',code.decode(),re.M))
         if re.search(rb'\b(sorry|admit|axiom|native_decide|unsafe|implemented_by)\b',code):
@@ -55,9 +55,9 @@ def lean(cmd):
         print('Verified',len(found),'axiom reports',flush=True)
 
 def replay(path):
-    for module in ('replay','sample','risk_replay'):
+    for module in ('replay','sample','risk_replay','triple_replay'):
         b=run([sys.executable,'-B',module+'.py',path],stdout=subprocess.PIPE).stdout
-        output='risk' if module=='risk_replay' else module
+        output={'risk_replay':'risk','triple_replay':'triples'}.get(module,module)
         if b.splitlines()!=Path(output+'.csv').read_bytes().splitlines():
             raise ValueError('replay mismatch: '+module)
         print(module,'matched',flush=True)

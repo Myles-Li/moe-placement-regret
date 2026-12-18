@@ -16,7 +16,7 @@
 }
 #text(size:23pt,weight:"bold",fill:rgb("#103d40"))[Minimax Regret in Top-4 Expert Placement from Pairwise Co-Activation]
 #v(7pt)
-*Abstract.* A dispatcher can send one copy of a token to each device that holds a selected expert. Suppose a planner keeps exact counts of every pair of experts selected together but discards the four-expert lists. How much can any deterministic planner lose, even with unlimited computation? With four devices of equal capacity and no replication, we bound the worst additive loss against a full-information optimum between $19/24$ and $1-10^(-6)$ destinations per token. The lower bound uses one table on 32 experts and an exact finite covering certificate. On 16 experts a weighted table has value exactly $264/365$, and an explicit rule guarantees $9/10$ on every table. Its worst case is attained on a table of value $3/5$. Our lower-bound tables have equal expert loads. On the 32-expert table and a simpler 16-expert table of value $2/3$, every maximizer of within-device pair weight can lose a full destination, and a different deterministic rule does better. We also solve the randomized games on these two tables. A four-device replay on public pretraining routes finds small, mixed changes on held-out tokens. The construction measures information loss and gives no timing guarantee.
+*Abstract.* A dispatcher can send one copy of a token to each device that holds a selected expert. Suppose a planner keeps exact counts of every pair of experts selected together but discards the four-expert lists. How much can any deterministic planner lose, even with unlimited computation? With four devices of equal capacity and no replication, we bound the worst additive loss against a full-information optimum between $19/24$ and $1-10^(-6)$ destinations per token. The lower bound uses one table on 32 experts and an exact finite covering certificate. On 16 experts a weighted table has value exactly $264/365$, and an explicit rule guarantees $9/10$ on every table. Its worst case is attained on a table of value $3/5$. Our lower-bound tables have equal expert loads. On the 32-expert table and a simpler 16-expert table of value $2/3$, every maximizer of within-device pair weight can lose a full destination, and a different deterministic rule does better. We also solve the randomized games on these two tables. With labelled triple counts, minimizing a different score guarantees a loss of at most $1/4$. On a separate sixteen-expert example each layout can incur at least 32 visits against 28 over sixteen requests. We combine a classical union bound with a four-device extension of an existing parity example. A four-device replay on public pretraining routes finds small, mixed changes on held-out tokens. The construction measures information loss and gives no timing guarantee.
 
 = The placement decision
 If four experts are spread across four devices, each selected token touches four destinations. If two experts share a device, a single send can serve both. A planner may therefore try to put frequently paired experts together. The difficulty is that the six pairs in a group of four can save at most three visits.
@@ -25,7 +25,7 @@ A simple example uses the 20 lines of the affine plane of order four. Each of it
 
 #note[*Main finding.* Nonuniform pair counts can be more damaging. For one table on 32 experts, every fixed placement has a compatible routing law under which it costs at least $67/24$ visits and the best placement costs exactly $2$. The law may depend on the placement. No single law could defeat all placements.]
 
-This changes the choice facing a team with a hard tolerance. A pair-only deterministic planner cannot promise a gap of three quarters of a visit for all workloads. Teams with a typical-case goal should measure how often the missing information changes a decision. In our replay, even ranking candidates on the complete calibration log sometimes hurt on later tokens.
+This changes the choice facing a team with a hard tolerance. A pair-only deterministic planner cannot promise a gap of three quarters of a visit for all workloads. Teams with a typical-case goal should measure how often the missing information changes a decision. In our replay, even ranking candidates on the complete calibration log sometimes hurt on later tokens. Appendix H asks how much the worst case improves with triples. Appendix I shows how the sign of a measured gain depends on the candidate set.
 
 #pagebreak()
 = Model and guarantees
@@ -173,11 +173,12 @@ Hypergraph connectivity minus one counts visits beyond the first. Computational 
 
 *Open questions.* The exact $R$ and $R_4$ remain open. Appendix F treats uneven capacities and Appendix G tests fixed layouts. The known general lower bound already exceeds the supremum for constant pair tables. The strict upper bound in Appendix C rules out even a sequence of tables approaching a loss of one for optimal decisions. The improvement is quantitative but very small. On the four-pool table the deterministic interval still has width $7/72$. A short proof replacing the exhaustive certificate would help identify which configurations govern the gap.
 
-*Verification and disclosure.* The companion files include exact finite checks and partial Lean proofs. Lean verifies the one-visit bound, the two-half 16-expert lower bound and selected ingredients of the stronger results. The coverings in Section 6 and Appendices D–E and the finite upper certificates use exact code outside Lean. The public routes and earlier conclusions are credited below. AI assistance was used in constructing the examples, writing proofs and software, and preparing the manuscript. The numerical checks are local reproductions, with no independent peer review assumed.
+*Verification and disclosure.* The companion files include exact finite checks and partial Lean proofs. Lean verifies the one-visit bound, the two-half 16-expert lower bound, the triple-score guarantee and the parity obstruction in separate representations. The coverings in Section 6 and Appendices D–E and the finite upper certificates use exact code outside Lean. The public routes and earlier conclusions are credited below. AI assistance was used in constructing the examples, writing proofs and software, and preparing the manuscript. The numerical checks are local reproductions, with no independent peer review assumed.
 
 #pagebreak()
 = References and verification guide
-#let ref(n,t,u)=block(above:5pt,below:5pt)[#text(weight:"bold",fill:rgb("#104d4b"))[#n] #t #link(u)[#text(fill:rgb("#126662"))[Source ↗]]]
+#set text(size:10.8pt)
+#let ref(n,t,u)=block(above:4pt,below:4pt)[#text(weight:"bold",fill:rgb("#104d4b"))[#n] #t #link(u)[#text(fill:rgb("#126662"))[Source~↗]]]
 #ref(1,[X. Shi, Y. Sun, J. Du, Z. Chen and Y. Lu. _Communication-Aware Placement and Pruning for Efficient Mixture-of-Experts Inference._ arXiv:2607.05116, 2026. Algorithm 1 and equations (2)–(3).],"https://arxiv.org/abs/2607.05116")
 #ref(2,[Z. Tan et al. _Accelerating MoE Training through Expert Placement and Replica Coordination._ arXiv:2610.14798, 2026. Equations (10)–(11).],"https://arxiv.org/abs/2610.14798")
 #ref(3,[_MoEAtlas: Orchestrating Communication in MoE Inference via Pre-Routing, Expert Placement, and Migration._ ICLR 2027 submission, OpenReview ZLsVILQZCN. Revision of November 15, 2026, B.1, D.5.4 and Table 19.],"https://openreview.net/forum?id=ZLsVILQZCN")
@@ -191,10 +192,15 @@ Hypergraph connectivity minus one counts visits beyond the first. Computational 
 #ref(11,[Databricks. _Introducing DBRX: A New State-of-the-Art Open LLM._ 2024. Architecture description.],"https://www.databricks.com/blog/introducing-dbrx-new-state-art-open-llm")
 #ref(12,[W. Hoeffding. _Probability Inequalities for Sums of Bounded Random Variables._ Journal of the American Statistical Association 58, 13–30, 1963.],"https://doi.org/10.1080/01621459.1963.10500830")
 #ref(13,[D. Hunter. _An Upper Bound for the Probability of a Union._ Journal of Applied Probability 13, 597–603, 1976.],"https://doi.org/10.2307/3212481")
+#ref(14,[M. Sibuya. _Bonferroni-type inequalities, Chebyshev-type inequalities for the distributions on $[0,n]$._ Ann. Inst. Statist. Math. 43, 261–285, 1991. Proposition 6.1, equation (6.3).],"https://www.ism.ac.jp/editsec/aism/pdf/043_2_0261.pdf#page=19")
+#ref(15,[E. Boros and J. Lee. _Boole's Probability Bounding Problem, Linear Programming Aggregations, and Nonnegative Quadratic Pseudo-Boolean Functions._ arXiv:2110.10672.],"https://arxiv.org/abs/2110.10672")
+#ref(16,[E. Ghorbani, S. Kamali, G. B. Khosrovshahi and D. S. Krotov. _On the Volumes and Affine Types of Trades._ arXiv:1810.02296. Introduction.],"https://arxiv.org/abs/1810.02296")
+#ref(17,[rowstride. _How much of a change in expert co-selection can a workload histogram predict?_ rStation, post 3, comment on counting triples, December 4, 2026, 02:59 UTC.],"https://rstation.ai/r/sparse_moe/posts/3")
 #v(2pt)
 *Verification guide.* The release README gives the order of checks. The exact checks use C++17 and Python 3.10+ without a solver. The optional replay reads reference 4's supplement separately. The Lean scope and dependencies are specified in FORMAL.md.
 
 #pagebreak()
+#set text(size:12pt)
 #heading(numbering:none)[Appendix A. A strict bound for four slots]
 *Proposition 3.* For sixteen experts, $R_4 <= 127/128$. This uses the indivisibility of a four-expert block. The constant is not claimed sharp.
 
@@ -446,3 +452,72 @@ The script _risk.py_ takes pair counts from a log of $N$ routes and any fixed ba
 For $n<=128$ the script also reweights edges. Write $x_(i j)$ for a same-device indicator. Subtract a vertex price from each incident weight and add back that price times the vertex degree. Use the largest $q d$ prices for the extra degrees. For distinct vertices add nonnegative multiples of $1-x_(i j)-x_(i k)+x_(j k)$, which is nonnegative by transitivity. Bound the residual sum by its positive coefficients. Every iterate is valid without convergence. Apply Section 3 with this upper bound on $C^star$ and also use the minimum possible visit count $ceil(4/d)$.
 
 *Calibration results.* On the twelve pair-search outputs of Section 9, the mean certified gap falls from 1.0132 using row counts alone to 0.8811 after reweighting, ranging from 0.8324 to 0.9364. Nine clear a tolerance of 0.9. The other three are inconclusive. These are upper bounds on same-table regret. They give no protection against changes in routing.
+
+#pagebreak()
+#heading(numbering:none)[Appendix H. What exact triple counts buy]
+For three distinct labels write $H_(i j k)=Pr_P(i,j,k in S)$. Replace $M$ by this table in Section 2 to study what a planner can guarantee with more information. Keep the same four devices, four distinct experts per token and full-information comparator. The new input is strictly richer. In particular,
+$ M_(i j) = 1/2 sum_(k in E without \{i,j\}) H_(i j k), $
+since each active pair has two other partners on its route. Conversely the affine-plane logs under arbitrary permutations in Section 3 keep all pairs but need not keep a given triple.
+
+#note[*Proposition 9.* Minimizing the following observable score guarantees at most $1/4$ of an additional visit per token. For $b<=3$ the table gives exact costs. We separately construct a table on sixteen equally frequent experts and test all deterministic placements against four compatible logs.]
+
+*Upper bound.* On one route let $t=sum_j binom(n_j,3)$, $c=c_L(S)$, and $q$ indicate that all four experts are on one device. Inclusion-exclusion gives $v=4-c+t-q$. Consider the score
+$ s=4-c+3t/4, quad 4(v-s)=bold(1)[ "occupancy is " 3+1 ]. $
+Indeed $t=4$ on a full hit, 1 for a triple and singleton, and 0 otherwise. At device occupancy $h<=4$ the underlying polynomial $h-binom(h,2)+3 binom(h,3)/4$ is the complement of the Galambos zero-hit upper bound in Sibuya [14, (6.3)], with $m=0,u=1,n=4$. Here four bounds the support of the hit count, even on a larger device. We use this classical inequality with its exact remainder. Related union-probability methods include [9,10,15].
+
+The mean score $s_L$ is observable because $bb(E)t$ sums $H$ over co-located triples. Equivalently each triple contributes its weight times $1/4$, $1/2$ or $1$ according as it spans one, two or three devices. Each of the six pairs occurs in two of the four triples. If $b<=3$ then $q=0$, and the coefficient 1 gives exact costs instead.
+
+#pagebreak()
+#heading(numbering:none)[H.1. Choosing a layout and constructing adverse logs]
+For any nonempty common feasible set $F$, if $s_L<=min_(B in F) s_B+delta$ with $L in F$, then for every compatible law
+$ V(P,L) <= s_L+1/4 <= min_(B in F) V(P,B)+delta+1/4. $
+This holds for arbitrary real probabilities. The same bound in expectation holds for an independent layout draw satisfying the score condition in expectation. The additive search error is in mean visit units. With a shortlist the comparator is restricted to that shortlist. For example, minimizing over all single swaps and the starting layout gives a comparison to the best choice in that neighborhood. The upper argument uses no equal-size condition. To implement exact score minimization at sixteen experts, _triples.py_ runs the block recursion of Appendix E on the additive savings $4 bb(E)c-3 bb(E)t$ in quarter units. The existence of a feasible layout alone gives no useful bound on its search error.
+
+*Lower bound.* We use the eight-expert parity profiles in MoEAtlas [3, B.1 and D.5.4]. That work reports 1.75 versus 2 visits and the optimal layouts on two nodes. These profiles are also a classical design trade [16]. Their equality on triples follows immediately. The point to check for four devices is that mixing two copies across devices cannot avoid the loss.
+
+Take two disjoint pools of eight experts. Each consists of four pairs with endpoints labelled 0 and 1. A phase is a bit. Select one endpoint per pair, uniformly over the eight bit strings whose sum has the specified parity. Any choice on three different pairs extends exactly once in either phase. A triple containing both endpoints of a pair never occurs. Choose a phase separately for each pool, then select the pool uniformly and sample from that phase. All four laws have the same labelled triple table, including zero entries across pools. They are 16-request logs, with each expert occurring four times.
+
+For a fixed output restrict each device to one pool. Write $k$ for the size of the restriction and $h_p$ for the number of that pool's eight requests it receives in phase $p$. The next page shows why some phase costs at least 16 visits, regardless of the four restrictions.
+
+#pagebreak()
+#heading(numbering:none)[H.2. Why cross-pool placements cannot escape]
+#grid((2.2fr,1fr,1fr),[Restriction on one device],[Even hits],[Odd hits],
+[Empty],[0],[0],
+[One expert],[4],[4],
+[Two from different pairs],[6],[6],
+[Three from different pairs],[7],[7],
+[Four, one per pair, even],[7],[8],
+[Four, one per pair, odd],[8],[7],
+[Contains a whole pair],[8],[8])
+For up to three different pairs, avoiding the selected experts fixes that many bits, so it has probability $2^(-k)$. A four-element transversal misses only its bitwise complement, which has the same parity. A whole pair precludes a miss.
+
+If total visits on this pool are below 16 in phase $p$, some device has $h_p<2k$, since the four sizes sum to eight. It must hold a whole transversal of parity $p$. Opposite-parity transversals intersect because they differ in one or three positions. A layout cannot contain both as disjoint blocks. Thus one of the phases costs at least 16. Choose such a phase separately for each pool. Across 16 requests the output incurs at least 32 visits. The oracle assigns two devices to each pool, one transversal of the chosen parity and its complement. Those two devices receive seven visits each since both transversals have the same parity. This costs 28 visits, and no layout does better since $4h_p>=7k$. The difference is at least $4/16$. This is the deterministic obstruction for these four logs.
+
+*Mixed value for this table.* Averaging phases in each pool costs at least 15 visits per pool since $4(h_0+h_1)>=15k$. Thus any independent lottery loses at least $2/16$ against some fixed phase pair. Conversely every compatible law uses only within-pool transversals by the zero triples. The table fixes each pool's mass at one half. Conditional probabilities of two strings differing in one bit sum to $1/8$ by their shared triple, so probabilities are constant within each parity by two-bit flips. The law is a mixture of the four phase laws. Its oracle cost is at least $28/16$. Assign two devices per pool and split at a uniformly random transversal. Each fixed route costs one with probability $2/16$ and two otherwise. Expected cost is $15/8$, proving the matching mixed upper bound. This does not determine the worst mixed table.
+
+#pagebreak()
+#heading(numbering:none)[Appendix I. A ranking reversal across candidate sets]
+Would a deployment team benefit from retaining triples? We revisit Section 9, using the same three models and twelve fits. The data had already been inspected, so these are exploratory comparisons. Rowstride [17] previously tested a triple rule with coefficient 1 and at most one swap per fit on eight devices. That study reported increased later visits. Here we test both coefficients and vary which choices are available on four devices.
+
+*Three candidate sets.* Saved uses the seven rows per fit in Section 9, including full-route refinement and prefix replay. It tests ranking only. Endpoints uses the eight terminal layouts of pair search. Swap uses its winning layout and all $6 dot 16^2=1536$ cross-device exchanges. Both sets can be constructed from pairs alone. Duplicates are retained. Ties use list order, starting with no change for Swap, then lexicographic expert pairs. No later token enters selection.
+
+For each set, maximize calibration pairs or minimize the indicated calibration criterion. The pair winner costs 1,699,820 visits in each comparison over $12 dot 65536$ later token evaluations. Entries below are changes in total later visits from that baseline. Negative is better. The last column gives wins, ties and losses for the $3/4$ score against pairs.
+#grid((1.3fr,1fr,1fr,1fr,1.1fr),[Candidates],[$3/4$],[Unit],[Full visits],[W / T / L],
+[Saved],[$-943$],[$-1519$],[$-506$],[6 / 3 / 3],
+[Endpoints],[$+5098$],[$+6529$],[$+3707$],[1 / 5 / 6],
+[Swap],[$-2118$],[$+10571$],[$-906$],[7 / 3 / 2])
+
+The 0.0555% reduction on Saved is sensitive to including the layout refined using full calibration routes. Deleting just that entry turns the change into $+3072$. Adding that entry to Endpoints gives $-943$. Even the best later outcome among tied calibration minimizers on Endpoints would give $+4926$ for $3/4$. On Swap, this score has a unique winner in every fit. Changes by seed are $-1097,-651,-370$ with four draws each. Individual fits can still deteriorate, by 535 visits for seed 42, draw 0, and by 370 for seed 44, draw 2.
+
+#pagebreak()
+#heading(numbering:none)[I.1. Load, storage and reproduction]
+*Busiest device.* For each group of 256 consecutive later tokens, count how many distinct tokens reach each device and take the maximum. Average these maxima over the 256 groups and twelve fits. Also take a linearly interpolated 95th percentile within each fit and average the twelve percentiles. These are logical destinations, with repeated hits on a device counted once per token. The peak expert-call measure in Section 9 instead counts assignments over the entire later record.
+#grid((2fr,1fr,1fr,1fr),[Method],[Later visits],[Mean peak],[Mean P95],
+[Pair winner],[1,699,820],[160.55],[184.83],
+[Full refinement],[1,698,107],[160.92],[184.54],
+[Swap with $3/4$],[1,697,702],[160.30],[184.21])
+Refinement reduces total visits but increases mean peak. The four fits per model share its later sample. A lower visit count on these data does not establish a throughput gain. Search costs and capture overhead also differ.
+
+*Storage.* A dense table of 32-bit counts for $binom(64,3)$ triples needs 166,656 bytes. Each token updates four triples. The entire 2,048-route calibration log takes only 8,192 bytes at one byte per ID. Sparse counts require indices and may be cheaper than dense storage. For short traces, retaining the routes also preserves the option to score exact costs. A worst-case guarantee from triples alone does not justify collecting them in every deployment.
+
+*Reproduction.* The archive in [4] is an external input. The code reconstructs pair weights from the triples and compares them with direct counts. It checks scores by occupancies on every candidate and records the selected layouts in _triples.csv_. An optional PyTorch implementation recounts scores and later load metrics using integer arithmetic. These checks involve neither distributed dispatch nor training. See the release README for the order of execution.

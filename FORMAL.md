@@ -1,6 +1,6 @@
 # Lean verification map
 
-The package contains five independent source files. Placement.lean and Strict.lean need Mathlib. The commands in README.md check the sources and inspect the printed transitive dependencies. No project binary is part of the package.
+The package contains six independent source files. Placement.lean and Strict.lean need Mathlib. The commands in README.md check the sources and inspect the printed transitive dependencies. No project binary is part of the package.
 
 ## What is proved
 
@@ -17,6 +17,10 @@ The package contains five independent source files. Placement.lean and Strict.le
 
 * **Appendix E.** Weighted.lean checks all 22 local savings prices on all 16 subsets of a device in `all_prices`. Its `tight_log` checks the 320-token weighted witness, all singleton and pair counts, and charges of 928 and 640 at the two specified layouts. `cutoff` checks the scalar pruning implication. In Placement.lean, `price_bounds` uses the route model and the supplied savings and pair bounds. `combined` integrates pointwise certificates under a real-weighted law for any finite list of nonnegative multipliers with positive denominator. `fallback` proves the decision step given the resulting bound on the minimum. The 43 overlap classes, orbit average, certificate entries, alternative optimization and all 356 price vectors in the example are outside Lean. These are not end-to-end Lean proofs of Propositions 6 or 7.
 * **Appendices F–G.** `split_small` checks the final inequality for the four- and five-slot case, and `triangle` verifies same-device transitivity in the layout model. The derivation of the split and unequal repair, and the procedure computing the diagnostic, are outside Lean. The one-visit theorem applies to unequal sizes because it takes an arbitrary feasible set.
+
+* **Appendix H, upper bound.** Placement.lean adds the labelled table `mass3` by counting the four deletions of each injective route, indexed by unordered sets. `expand3` evaluates the observable proxy by integration. `local3` and `sandwich3` check the pointwise and real-weighted inequalities. `upper3` selects one layout from a nonempty finite feasible set using only the table and bounds regret against every feasible competitor for every agreeing law. `approx3` and `random3` allow an additive proxy error, the latter for any independent finite lottery with that expected proxy bound. `coefficient3` checks the binomial identity at all possible hit counts.
+* **Appendix H, lower bound.** TripleTrade.lean works with local eight-bit masks. `inputs` and `same` check both books and equality of the labelled table including mixed triples. `block`, `totals`, `overlap` and `attack` derive a costly phase even for arbitrary restrictions of devices to one pool. `oracle` checks the two legal blocks per pool. `every_rule` takes an arbitrary deterministic rule on tables producing two lists of restrictions with the Pool conditions, and proves a gap of at least four visits on a 16-request log. Every balanced layout yields such restrictions by taking intersections. The theorem allows a larger output class because it does not require corresponding sizes across pools to sum to four. `both_phases` and `hedge` check the per-pool average and uniform-orientation cost for the mixed calculation.
+* The bit-mask interpretation as two disjoint pools of a single sixteen-expert law, the identification of the two representations, the proof that every compatible law is a mixture of the four logs and the final mixed-game argument are on paper. There is no single Lean statement joining these representations. The Python optimizer and data analysis are checked separately.
 
 ## What remains outside the kernel
 

@@ -1,26 +1,37 @@
-# MoE placement regret from pairwise co-activation
+# Top-4 MoE expert placement from pair and triple counts
 
 If two selected experts live on the same device, a dispatcher can send the token there once. Now delete the lists of four experts and keep every pair count. Can a better placement algorithm always make up for the missing lists?
 
-On one table of 32 equally loaded experts, **any fixed layout** can cost at least **19/24 of an extra destination per token** relative to an optimizer that sees the full routes. This means that for each layout some compatible workload forces the gap. The workload can differ across layouts. Earlier work already showed that pair counts can miss changes and can rank layouts incorrectly. Here the adversary covers every balanced layout for a single table.
+On one table of 32 equally loaded experts, **any fixed layout** can cost at least **19/24 of an extra destination per token** relative to an optimizer that sees the full routes. This means that for each layout some compatible workload forces the gap. The workload can differ across layouts. [MoEAtlas](https://openreview.net/forum?id=ZLsVILQZCN) and [rowstride](https://rstation.ai/problems/sparse_moe/papers/2) already showed that pair counts can miss changes or rank layouts incorrectly. Here the adversary covers every balanced layout for a single table.
+
+**What changes if we save all triples?** Minimizing a score based on these counts guarantees **at most 1/4 of an extra visit** per token. The upper bound uses a classical [Galambos inequality](https://www.ism.ac.jp/editsec/aism/pdf/043_2_0261.pdf#page=19). For the lower bound we take two copies of the parity example in MoEAtlas, Appendix D.5.4, and prove that even mixing their experts across four devices cannot avoid the loss. This is a different information model. The two pair-only constants remain open.
 
 [Paper](paper.pdf) · [Typst source](paper.typ) · [Lean map](FORMAL.md) · [Exact verifier](verify.py)
 
 ## Results and boundaries
 
-Four devices hold equal numbers of experts without replication. Each token activates four distinct experts. Count one visit per occupied device, including local service. The deterministic rule sees the exact labelled pair table, is allowed unlimited computation, and fixes a layout once. The comparator knows the entire route distribution.
+Four devices hold equal numbers of experts without replication. Each token activates four distinct experts. Count one visit per occupied device, including local service. The deterministic rule sees only the indicated exact labelled table, is allowed unlimited computation, and fixes a layout once. The comparator knows the entire route distribution.
 
 | Scope | Guaranteed minimax interval or exact value |
 | --- | --- |
-| Worst case over all capacities | 19/24 to 0.999999 |
-| Worst case on 16 experts | 264/365 to 9/10 |
-| Weighted 16-expert table | 264/365 deterministic (exact) |
-| Two-half 16-expert table | 2/3 deterministic and 1/2 randomized |
-| Specific 32-expert table | 19/24 to 8/9 deterministic and 29/64 randomized |
+| Pairs, worst case over all capacities | 19/24 to 0.999999 |
+| Pairs, worst case on 16 experts | 264/365 to 9/10 |
+| Pairs, weighted 16-expert table | 264/365 deterministic (exact) |
+| Pairs, two-half 16-expert table | 2/3 deterministic and 1/2 randomized |
+| Pairs, specific 32-expert table | 19/24 to 8/9 deterministic and 29/64 randomized |
+| Triples, global score minimization at any capacity | At most 1/4 extra visit per token |
+| Triples, two parity pools at 16 experts | Every fixed layout can be forced to spend at least 32 visits against 28 in 16 requests. Mixed loss 1/8 on this table |
 
-Randomized guarantees average over one independent placement draw against a fixed law. On the simpler 16-expert table and the 32-expert table, maximizing the exact raw pair score can lose a whole visit. The exact worst-case constants remain open. Version 1.3 supplies an explicit rule for 16 experts with worst loss exactly 9/10. The table used to attain that loss has value only 3/5 under optimal play. Version 1.2 adds an exactly solved weighted table on sixteen experts, refuting the guess of 2/3 for that size. Version 1.1 raised the lower bound by allowing parity checks on three endpoints as well as four. It also adds the uniform strict upper bound, checking 2,010 residual overlap matrices. The finite 32-expert result is computer-assisted. The source files check it without an LP solver. Lean covers a different, overlapping subset of results.
+Randomized guarantees average over one independent placement draw against a fixed law. On the simpler 16-expert table and the 32-expert table, maximizing the exact raw pair score can lose a whole visit. The worst randomized value over triple tables is open. Version 1.3 supplied an explicit rule for 16 experts with worst loss exactly 9/10. The table used to attain that loss has value only 3/5 under optimal play. Version 1.2 added an exactly solved weighted table on sixteen experts, refuting the guess of 2/3 for that size. Version 1.1 raised the lower bound by allowing parity checks on three endpoints as well as four. It also added the uniform strict upper bound, checking 2,010 residual overlap matrices. The finite 32-expert result is computer-assisted. The source files check it without an LP solver. Lean covers a different, overlapping subset of results.
 
 Visits alone cannot predict distributed speed, accuracy or traffic on the busiest link. On the public last-layer data studied here, selecting among the same eight layouts by full-log visits sometimes hurt on later tokens. Allowing new swaps gave a small average improvement. These are comparisons of fitted layouts on a four-device replay, with shared held-out tokens and unequal search budgets.
+
+## New in v1.4.0
+
+* [Appendices H and I](paper.pdf#page=29) cover the triple game and offline comparisons. Use [triples.py](triples.py) with `python -B triples.py` for a self-contained example and exact check. The four possible 16-request logs have identical triple counts. Every deterministic layout can be forced to spend at least 32 visits against 28.
+* For your own sixteen-expert instance use `python -B triples.py input.json`. Supply a JSON object with a `triples` array of rows `[i,j,k,count]` with IDs in increasing order from 0 to 15. Include each positive count once. Omitted triples count as zero. Each token adds four such counts. The program assumes a realizable log, checks elementary constraints, reconstructs the pairs and globally minimizes the proxy by block dynamic programming. It returns the assignment in ID order and exact fractions in visits per token.
+* The score is four minus same-device pairs plus three quarters of same-device triples. Only a three-plus-one split undercounts, by one quarter. With a certified additive score error the regret guarantee grows by that error. On a shortlist the comparator is restricted to the same shortlist. Arbitrary local search has no global quarter-visit guarantee from this argument.
+* [rowstride's follow-up](https://rstation.ai/r/sparse_moe/posts/3) tested a unit triple coefficient. Here the three-quarter rule **lost** 5,098 visits relative to pair ranking over eight pair-generated candidates, yet **saved** 2,118 visits when allowed one swap from the pair winner. The denominator is 1,699,820 visits over 12 evaluations of 65,536 later tokens. A third comparison saved 943 visits using candidates partly generated from full logs. Removing the full-log refinement changed that saving to 3,072 extra visits. No result measures cross-device speed. For 64 experts a dense 32-bit triple table costs 166,656 bytes versus 8,192 bytes for the entire 2,048-token calibration trace in four one-byte IDs per token.
 
 ## Use a pair table
 
@@ -99,7 +110,7 @@ python -B -c "import typst; typst.compile('paper.typ',output='rebuilt.pdf',ignor
 
 ## Optional public data replay
 
-Get [rowstride's v1 supplement](https://rstation.ai/api/v1/papers/sparse_moe_2/versions/1/supplement) for [rStation sparse_moe paper 2](https://rstation.ai/problems/sparse_moe/papers/2) separately and keep it as a ZIP. Its SHA-256 is `7078e7ed887f77e6f6152dfebf2a9990dd731331f23d4b72eb64903e52721b8e`. No upstream script runs. Only the routes and heldout_routes arrays for the three top-4 runs are read. The check was run with Python 3.13 and NumPy 2.3.2.
+Get [rowstride's v1 supplement](https://rstation.ai/api/v1/papers/sparse_moe_2/versions/1/supplement) for [rStation sparse_moe paper 2](https://rstation.ai/problems/sparse_moe/papers/2) separately and keep it as a ZIP. Its SHA-256 is `7078e7ed887f77e6f6152dfebf2a9990dd731331f23d4b72eb64903e52721b8e`. No upstream script runs. The data retain their original terms and are obtained separately. Only the routes and heldout_routes arrays for the three top-4 runs are read. The check was run with Python 3.13 and NumPy 2.3.2.
 
 ```sh
 python -B check.py replay supplement.zip
@@ -107,9 +118,27 @@ python -B check.py replay supplement.zip
 
 replay.py produces replay.csv. Each row has a fitted assignment and integer totals on 2,048 calibration and 65,536 later tokens. Peak is the maximum number of expert calls on one device. Moved is relative to the pair winner under the best renaming. recount.py independently recounts all rows with Python sets and verifies pair local optimality. sample.py produces sample.csv. Divide fit_excess_sum by 256 × 2,048 and test_change_sum by 256 × 65,536. These are excess over the best candidate on calibration data and change relative to pair search on later tokens. Resampling uses the same draws for both estimators. risk_replay.py writes risk.csv with exact certificates and the row-only baseline on those same calibration fits. test_risk.py compares the estimates with exhaustive results on 69,678 small placements across synthetic logs. No reported result requires training a model.
 
+### Reproduce the triple comparisons
+
+The replay command above also rebuilds [triples.csv](triples.csv) from the same archive. `python -B triple_summary.py` summarizes the included CSV without external dependencies. The estimates are exploratory. The four draws per seed share later tokens.
+
+* `saved` retains the seven methods of Section 9 in CSV order. It includes direct full-log refinement and prefix scoring. The `row_` records preserve these 84 layouts for audit.
+* `endpoints` uses only pair-derived candidates, starting at greedy, contiguous, and six PCG64 permutations with seeds 100 through 105. `swap` includes the pair winner followed by its 1,536 cross-device swaps in lexicographic order. All three sets use the first best calibration score. Candidate IDs and draw IDs start at zero. No later visits are used to select a layout.
+* Each pool has results for maximal pairs, the Galambos score, a unit triple coefficient and full calibration visits. The 144 selected records include the winning index, number of tied entries (including duplicates), total calibration counts and later visits. Divide `score_q4` by four for the calibration proxy sum. The two tied-later columns are retrospective extremes only. `peak_calls` uses all later expert assignments. Divide `peak_sum` by 256 for the mean maximum count of distinct tokens reaching one device across successive 256-token batches. Divide `p95_q4` by four for the interpolated 95th percentile. For sorted peaks with zero-based indices, the interpolation point is 242.25.
+* The largest increase for the three-quarter Swap rule was 535 visits on seed 42, draw 0. The winner was unique in all twelve Swap fits. Even the most favorable retrospective tie choices on Endpoints leave 4,926 extra visits. These diagnostics vary several candidate sets and do not estimate generalization across models.
+
+Optional independent PyTorch recount of all 228 recorded rows, using the same ZIP, with no training or network access during execution. Use either command. The first needs a CPU build or compatible PyTorch installation. The second requires a free CUDA device.
+
+```sh
+python -B torch_check.py supplement.zip --device cpu
+python -B torch_check.py supplement.zip --device cuda
+```
+
+Tested on CPU with PyTorch 2.8.0 and on one RTX 4060 Laptop GPU with Python 3.12.9, NumPy 2.3.3 and PyTorch 2.15.0+cu132. The local CUDA verification took about 1.1 seconds after imports including input loading, with 10,624,000 peak tensor bytes allocated. It checks logical counts only. The test is optional and there is no multi-device measurement.
+
 ## Attribution and licenses
 
-Suggested attribution is *MoE Placement Regret, v1.3.0, Minimax Regret in Top-4 Expert Placement from Pairwise Co-Activation*, followed by the original release URL when available. Preserve existing credits and notices and identify modifications. The paper gives prior work and the AI assistance disclosure. The fresh four-device results are derived from rowstride's public data, credited above. This package does not redistribute the input archive.
+Suggested attribution is *MoE Placement Regret, [v1.4.0](https://github.com/Myles-Li/moe-placement-regret/releases/tag/v1.4.0), Minimax Regret in Top-4 Expert Placement from Pairwise Co-Activation*, followed by the linked version URL. Preserve existing credits and notices and identify modifications. The paper gives prior work and the AI assistance disclosure. The fresh four-device results are derived from rowstride's public data, credited above. This package does not redistribute the input archive.
 
 * Original Python files, cover.cpp, Lean sources, build settings and executable snippets are covered by the [MIT license](LICENSE-MIT). Retain its copyright and permission notices with substantial copies.
 * Original paper text, source, PDF, tables, README and FORMAL.md are covered by [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The same grant applies to any rights held by the contributors in the selection and presentation of the original witness, upper-bound certificate and numerical files. No claim is made to ownership of mathematical facts, checksums or third-party material.

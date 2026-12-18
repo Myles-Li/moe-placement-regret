@@ -1,3 +1,6 @@
+import Mathlib.Data.Fintype.Powerset
+import Mathlib.Algebra.BigOperators.Fin
+import Mathlib.Data.Nat.Choose.Basic
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Data.Real.Basic
 import Mathlib.Data.Fintype.Order
@@ -351,4 +354,102 @@ theorem fallback (a u : ℝ) (dual : min a u ≤ 9/10) :
 #print axioms four_steps
 #print axioms bit_split
 #print axioms perturb
+
+-- Appendix H. Labelled triples as a strictly richer observation.
+section
+variable [DecidableEq E] [Fintype E]
+def part (r : Route E) (i : Fin 4) : Finset E :=
+  match i with
+  | 0 => {r 1, r 2, r 3}
+  | 1 => {r 0, r 2, r 3}
+  | 2 => {r 0, r 1, r 3}
+  | 3 => {r 0, r 1, r 2}
+
+def mass3 (P : Law E) (s : Finset E) : ℝ :=
+  ∑ j, P.w j * ∑ i : Fin 4, if part (P.route j) i = s then (1:ℝ) else 0
+
+def rebate (a : Finset D) : ℕ := if a.card = 1 then 3 else if a.card = 2 then 2 else 0
+def paid (L : E → D) (r : Route E) : ℕ :=
+  ∑ i : Fin 4, rebate ((part r i).image L)
+
+noncomputable def proxy (M : Finset E → ℝ) (L : E → D) : ℝ :=
+  4 - (∑ s, M s * (rebate (s.image L) : ℝ)) / 4
+
+theorem expand3 (P : Law E) (L : E → D) :
+    proxy (mass3 P) L = 4 - (∑ j, P.w j * (paid L (P.route j) : ℝ))/4 := by
+  unfold proxy mass3
+  simp only [sum_mul]
+  rw [sum_comm]
+  congr 2
+  apply Finset.sum_congr rfl
+  intro j _
+  simp only [mul_assoc, sum_mul, ← mul_sum]
+  congr 1
+  rw [sum_comm]
+  simp [paid,ite_mul]
+
+omit [Fintype E] in
+theorem local3 (L : E → D) (r : Route E) :
+    16 ≤ 4*visits L r + paid L r ∧ 4*visits L r + paid L r ≤ 17 := by
+  have h : ∀ a b c d : D, let t := 4*({a,b,c,d} : Finset D).card +
+      (rebate {b,c,d} + rebate {a,c,d} + rebate {a,b,d} + rebate {a,b,c})
+      ; 16 ≤ t ∧ t ≤ 17 := by decide
+  simpa [paid,visits,Fin.sum_univ_four,part,add_assoc] using h (L (r 0)) (L (r 1)) (L (r 2)) (L (r 3))
+
+theorem sandwich3 (P : Law E) (L : E → D) :
+    proxy (mass3 P) L ≤ visitsMean P L ∧ visitsMean P L ≤ proxy (mass3 P) L + 1/4 := by
+  rw [expand3]
+  let v (j : Fin P.n) : ℝ := visits L (P.route j)
+  let a (j : Fin P.n) : ℝ := paid L (P.route j)
+  have h (j : Fin P.n) : 16 ≤ 4*v j+a j ∧ 4*v j+a j ≤ 17 := by
+    unfold v a
+    exact_mod_cast local3 L (P.route j)
+  have x := Finset.sum_le_sum (s := univ) (fun i _ => mul_le_mul_of_nonneg_left (h i).1 (P.pos i))
+  have y := Finset.sum_le_sum (s := univ) (fun i _ => mul_le_mul_of_nonneg_left (h i).2 (P.pos i))
+  simp only [mul_add, mul_left_comm (P.w _) (4 : ℝ), sum_add_distrib, ← mul_sum,
+    ← sum_mul, P.norm, one_mul] at x y
+  unfold v a at x y
+  unfold visitsMean
+  constructor <;> linarith
+
+theorem approx3 (P : Law E) (L B : E → D) (δ : ℝ)
+    (h : proxy (mass3 P) L ≤ proxy (mass3 P) B + δ) :
+    visitsMean P L - visitsMean P B ≤ 1/4+δ := by
+  linarith [(sandwich3 P L).2,(sandwich3 P B).1]
+
+theorem upper3 (F : Finset (E → D)) (hne : F.Nonempty) (M : Finset E → ℝ) :
+    ∃ L ∈ F, ∀ P : Law E, mass3 P = M → ∀ B ∈ F, visitsMean P L - visitsMean P B ≤ 1/4 := by
+  obtain ⟨L,hL,hmin⟩ := F.exists_min_image (proxy M) hne
+  refine ⟨L,hL,?_⟩
+  intro P hp B hb
+  have t := hmin B hb
+  rw [← hp] at t
+  simpa using approx3 P L B 0 (by simpa using t)
+
+#print axioms expand3
+#print axioms local3
+#print axioms sandwich3
+#print axioms approx3
+#print axioms upper3
+
+theorem random3 {n : ℕ} (P : Law E) (B : E → D) (L : Fin n → E → D)
+    (w : Fin n → ℝ) (pos : ∀ i, 0 ≤ w i) (norm : ∑ i, w i = 1) (δ : ℝ)
+    (h : ∑ i, w i * proxy (mass3 P) (L i) ≤ proxy (mass3 P) B + δ) :
+    (∑ i, w i * visitsMean P (L i)) - visitsMean P B ≤ 1/4+δ := by
+  have x := Finset.sum_le_sum (s := univ) (fun i _ =>
+    mul_le_mul_of_nonneg_left (sandwich3 P (L i)).2 (pos i))
+  simp only [mul_add, sum_add_distrib, ← sum_mul, norm, one_mul] at x
+  linarith [(sandwich3 P B).1]
+
+-- At occupancy n the zero-hit majorant gives the stated remainder.
+theorem coefficient3 (n : ℕ) (h : n ≤ 4) :
+    4*(if n=0 then 0 else 1) + 4*n.choose 2 =
+      4*n + 3*n.choose 3 + (if n=3 then 1 else 0) := by
+  have v : n=0 ∨ n=1 ∨ n=2 ∨ n=3 ∨ n=4 := by omega
+  rcases v with t|t|t|t|t <;> subst n <;> decide
+
+#print axioms random3
+#print axioms coefficient3
+end
+
 end Experts
