@@ -6,7 +6,9 @@ On one table of 32 equally loaded experts, **any fixed layout** can cost at leas
 
 **What changes if we save all triples?** Minimizing a score based on these counts guarantees **at most 1/4 of an extra visit** per token. The upper bound uses a classical [Galambos inequality](https://www.ism.ac.jp/editsec/aism/pdf/043_2_0261.pdf#page=19). For the lower bound we take two copies of the parity example in MoEAtlas, Appendix D.5.4, and prove that even mixing their experts across four devices cannot avoid the loss. This is a different information model. The two pair-only constants remain open.
 
-[Paper](paper.pdf) · [Typst source](paper.typ) · [Lean map](FORMAL.md) · [Exact verifier](verify.py)
+**How much space would it take to keep the routes?** For 2,048 tokens selecting four of 64 experts, we can retain each set in token order in 4,935 bytes. If only whole-log totals matter, a 2,489-byte histogram retains every route frequency. Using that histogram for prefix decisions can change the winner.
+
+[Paper](paper.pdf) · [Typst source](paper.typ) · [Lean map](FORMAL.md) · [Exact verifier](verify.py) · [Route packing](route_codec.py)
 
 ## Results and boundaries
 
@@ -26,7 +28,47 @@ Randomized guarantees average over one independent placement draw against a fixe
 
 Visits alone cannot predict distributed speed, accuracy or traffic on the busiest link. On the public last-layer data studied here, selecting among the same eight layouts by full-log visits sometimes hurt on later tokens. Allowing new swaps gave a small average improvement. These are comparisons of fitted layouts on a four-device replay, with shared held-out tokens and unequal search budgets.
 
-## New in v1.4.0
+## New in v1.5.0 · What to keep for replay
+
+Keeping the sets of four IDs can cost **less** than keeping a dense pair table. The catch is token order. If the planner will choose a layout from the first 128 tokens, a single histogram of the entire log loses the very information it will need.
+
+[Appendix J](paper.pdf#page=34) applies classical [enumerative coding](https://doi.org/10.1109/TIT.1973.1054929), [colex ranking](https://page.math.tu-berlin.de/~felsner/SemWS17-18/Ruskey-Comb-Gen.pdf#page=87) and [Elias–Fano](https://arxiv.org/abs/1206.4300) to this decision. These are payloads for one layer with 2,048 tokens, each selecting four distinct experts out of 64. None of the six formats keeps scores or the order of IDs **within** a token.
+
+| What you can replay | Encoding in [route_codec.py](route_codec.py) | Bytes |
+| --- | --- | ---: |
+| Any token or prefix | `pair20` · two 20-bit indices in five bytes | 5,120 |
+| Entire sequence in token order | `sequence` · one base-635376 integer | 4,935 |
+| Aligned groups of 128 tokens, in group order | `ef128` · Elias–Fano | 3,648 |
+| Same groups | `chunks128` · ranked multiset per group | 3,504 |
+| Full-log totals for any fixed layout | `ef` · Elias–Fano | 2,615 |
+| Same totals and complete route frequencies | `multiset` · one ranked multiset | 2,489 |
+
+* Four one-byte IDs per token use 8,192 bytes. Packing four six-bit IDs takes 6,144 and can keep their order. A dense table of 2,016 pair counts needs 8,064 bytes at 32 bits or 3,024 at 12 bits. A dense triple table takes 166,656 or 62,496 respectively. Compression changes the comparison again. A generic fixed-total count code requires only 1,048 bytes for pairs or 4,016 for triples. Those are size calculations for unrestricted count vectors with the right sum. The table need not describe possible routes.
+* [RoutePacking.lean](RoutePacking.lean) verifies the ranking argument and the sharp fixed widths of 4,935 bytes for every possible token sequence of sets and 2,489 for every possible multiset at this length. The latter fits a 3,024-byte budget through 2,576 tokens. These bounds concern full recovery of the specified objects. They imply no minimum for a subset of queries or for a typical log.
+* In the [twelve calibration logs](packing.csv), all six formats reproduced the pair and triple counts and the calibration scores of all 228 rows in [triples.csv](triples.csv), including the 84 saved rows in [replay.csv](replay.csv). As a negative control, using the sorted histogram as a chronological log changed the winning partition among eight candidates in 12 of 12 fits at prefix 128, 10 of 12 at 512 and none at 2,048. Both grouped formats preserved all three decisions. They cannot reconstruct arbitrary cuts inside a group.
+* For compact static replay consider `ef`. The smallest format saves a further 126 bytes but its reference Python decoder took a median 2,545 ms per log versus 6.34 ms for `ef` in one local pass. For arbitrary prefix replay, `pair20` is simple and keeps token order. Payload sizes exclude headers, checksums, temporary memory and capture costs. This experiment measures local serialization and logical visits. It says nothing about training quality or network speed.
+
+### Try a round trip
+
+```python
+from route_codec import pack, unpack
+
+routes = [(5, 1, 7, 3), (63, 60, 61, 62)]
+blob = pack(routes)
+assert len(blob) == 5
+assert unpack(blob, 2) == [(1, 3, 5, 7), (60, 61, 62, 63)]
+```
+
+Use `pack(rows, mode)` and `unpack(blob, len(rows), mode)`. Supply a list of 0 to 4,095 rows of four distinct Python integers from 0 to 63. Store count and mode separately. Blocks use little-endian integers. The first token is least significant in each ordered block. A final unpaired 20-bit rank uses three bytes with zero high padding. The grouped modes allow a shorter last group. Histogram modes return rows sorted by colex rank within each block, keeping duplicates. Unused ranks, malformed lengths and noncanonical padding are rejected. A valid-to-valid byte change may go undetected, so provide integrity protection separately.
+
+```sh
+python -B test_packing.py
+python -B test_packing.py --all
+```
+
+The first command uses only the standard library. It checks boundary cases and the included summaries. The second also checks all 635,376 individual ranks against a direct enumeration and tests the 4,095-token limit. For the separate real-data run see [Optional public data replay](#optional-public-data-replay).
+
+## Triple counts and the v1.4.0 results
 
 * [Appendices H and I](paper.pdf#page=29) cover the triple game and offline comparisons. Use [triples.py](triples.py) with `python -B triples.py` for a self-contained example and exact check. The four possible 16-request logs have identical triple counts. Every deterministic layout can be forced to spend at least 32 visits against 28.
 * For your own sixteen-expert instance use `python -B triples.py input.json`. Supply a JSON object with a `triples` array of rows `[i,j,k,count]` with IDs in increasing order from 0 to 15. Include each positive count once. Omitted triples count as zero. Each token adds four such counts. The program assumes a realizable log, checks elementary constraints, reconstructs the pairs and globally minimizes the proxy by block dynamic programming. It returns the assignment in ID order and exact fractions in visits per token.
@@ -140,9 +182,21 @@ python -B torch_check.py supplement.zip --device cuda
 
 Tested on CPU with PyTorch 2.8.0 and on one RTX 4060 Laptop GPU with Python 3.12.9, NumPy 2.3.3 and PyTorch 2.15.0+cu132. The local CUDA verification took about 1.1 seconds after imports including input loading, with 10,624,000 peak tensor bytes allocated. It checks logical counts only. The test is optional and there is no multi-device measurement.
 
+### Reproduce the storage comparison
+
+The replay command also rebuilds [packing.csv](packing.csv). To run only that part or to measure your own machine, use the following command. The reference implementation may take a few minutes.
+
+```sh
+python -B packing_replay.py supplement.zip --timings
+```
+
+The program reads the calibration arrays only. It emits a CSV on standard output. The six size columns are bytes. The three nonzero columns count observed subsets. The last five columns describe a deliberately incorrect use of the sorted whole-log histogram as a chronological log. The first two count saved rows with changed prefix totals or changed vectors of peak loads across eight aligned 256-token calibration batches. The last three compare the selected partitions up to device renaming at each prefix, with the same first-minimum tie rule as Section 9. They are indicators per fit. There are three seeds and four draws per seed. Records may repeat a layout.
+
+With `--timings`, per-log elapsed nanoseconds and median milliseconds go to standard error. [packing_times.csv](packing_times.csv) records the single pass in Appendix J.1 on a Core i9-13900HX, Windows, CPython 3.13.7 and NumPy 2.3.2. Each fit used the six modes once in CSV order, one thread, with the input already in Python lists. Times include rank conversion and any sorting, excluding archive I/O, array conversion, candidate generation and scoring. They will vary. Only the deterministic results are compared byte for byte after normalizing line endings. No raw or packed routes are distributed.
+
 ## Attribution and licenses
 
-Suggested attribution is *MoE Placement Regret, [v1.4.0](https://github.com/Myles-Li/moe-placement-regret/releases/tag/v1.4.0), Minimax Regret in Top-4 Expert Placement from Pairwise Co-Activation*, followed by the linked version URL. Preserve existing credits and notices and identify modifications. The paper gives prior work and the AI assistance disclosure. The fresh four-device results are derived from rowstride's public data, credited above. This package does not redistribute the input archive.
+Suggested attribution is *MoE Placement Regret, [v1.5.0](https://github.com/Myles-Li/moe-placement-regret/releases/tag/v1.5.0), Minimax Regret in Top-4 Expert Placement from Pairwise Co-Activation*, followed by the linked version URL. Preserve existing credits and notices and identify modifications. The paper gives prior work and the AI assistance disclosure. The fresh four-device results are derived from rowstride's public data, credited above. This package does not redistribute the input archive.
 
 * Original Python files, cover.cpp, Lean sources, build settings and executable snippets are covered by the [MIT license](LICENSE-MIT). Retain its copyright and permission notices with substantial copies.
 * Original paper text, source, PDF, tables, README and FORMAL.md are covered by [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The same grant applies to any rights held by the contributors in the selection and presentation of the original witness, upper-bound certificate and numerical files. No claim is made to ownership of mathematical facts, checksums or third-party material.

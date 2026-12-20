@@ -25,7 +25,7 @@ A simple example uses the 20 lines of the affine plane of order four. Each of it
 
 #note[*Main finding.* Nonuniform pair counts can be more damaging. For one table on 32 experts, every fixed placement has a compatible routing law under which it costs at least $67/24$ visits and the best placement costs exactly $2$. The law may depend on the placement. No single law could defeat all placements.]
 
-This changes the choice facing a team with a hard tolerance. A pair-only deterministic planner cannot promise a gap of three quarters of a visit for all workloads. Teams with a typical-case goal should measure how often the missing information changes a decision. In our replay, even ranking candidates on the complete calibration log sometimes hurt on later tokens. Appendix H asks how much the worst case improves with triples. Appendix I shows how the sign of a measured gain depends on the candidate set.
+This changes the choice facing a team with a hard tolerance. A pair-only deterministic planner cannot promise a gap of three quarters of a visit for all workloads. Teams with a typical-case goal should measure how often the missing information changes a decision. In our replay, even ranking candidates on the complete calibration log sometimes hurt on later tokens. Appendix H asks how much the worst case improves with triples. Appendix I tests candidate sets. Appendix J asks which route details to keep for replay.
 
 #pagebreak()
 = Model and guarantees
@@ -518,6 +518,51 @@ The 0.0555% reduction on Saved is sensitive to including the layout refined usin
 [Swap with $3/4$],[1,697,702],[160.30],[184.21])
 Refinement reduces total visits but increases mean peak. The four fits per model share its later sample. A lower visit count on these data does not establish a throughput gain. Search costs and capture overhead also differ.
 
-*Storage.* A dense table of 32-bit counts for $binom(64,3)$ triples needs 166,656 bytes. Each token updates four triples. The entire 2,048-route calibration log takes only 8,192 bytes at one byte per ID. Sparse counts require indices and may be cheaper than dense storage. For short traces, retaining the routes also preserves the option to score exact costs. A worst-case guarantee from triples alone does not justify collecting them in every deployment.
+*Storage.* A dense table of 32-bit counts for $binom(64,3)$ triples needs 166,656 bytes. Each token updates four triples. The entire 2,048-route calibration log takes only 8,192 bytes at one byte per ID. Sparse counts require indices and may be cheaper than dense storage. For short traces, retaining the routes also preserves the option to score exact costs. Appendix J compares compact formats and tests the consequences of losing token order.
 
 *Reproduction.* The archive in [4] is an external input. The code reconstructs pair weights from the triples and compares them with direct counts. It checks scores by occupancies on every candidate and records the selected layouts in _triples.csv_. An optional PyTorch implementation recounts scores and later load metrics using integer arithmetic. These checks involve neither distributed dispatch nor training. See the release README for the order of execution.
+
+#pagebreak()
+#heading(numbering:none)[Appendix J. Which route details are worth keeping?]
+Suppose an engineer has 2,048 tokens from one layer with 64 experts. Each token selects four distinct IDs. A placement experiment might need the exact cost on the first 128 tokens, or only the total over all 2,048. Those questions have different storage costs. All sizes below count payload only. A smaller file may also take more time to decode. The decoder knows the mode, ID convention and token count.
+
+*Keeping token order.* Let $K=binom(64,4)=635376$. For $0 <= a_1 < dots < a_4 < 64$ use the classical colexicographic rank
+$ r=sum_(j=1)^4 binom(a_j,j). $
+For a $j$-set with largest ID $x$, the smaller IDs fill the $binom(x,j-1)$ positions starting at $binom(x,j)$. By Pascal's identity these intervals are consecutive, ending just before $binom(x+1,j)$. Induction from the empty set proves bijectivity and gives the inverse by removing the largest ID first.
+
+Since $2^19<K<=2^20$, twenty bits are necessary and sufficient for one independently coded set. Two consecutive ranks $r,s$ fit into five bytes as $r+2^20 s$. For an entire sequence, treat the ranks as base-$K$ digits with the first token least significant. As $256^4934 < K^2048 <= 256^4935$, exactly 4,935 bytes suffice and fewer cannot distinguish every possible sequence with fixed width. Both encodings forget scores and the order of IDs within a token.
+
+*Keeping only multiplicities.* Sort the $t$ ranks, allowing ties. Add $i$ to rank $r_i$ at zero-based position $i$. This maps the multiset bijectively to a $t$-subset of $0,dots,K+t-2$. Subtracting the offsets in increasing order recovers the sorted list. Ranking the subset gives
+$ H(t)=binom(K+t-1,t) quad "possible histograms". $
+Here $256^2488 < H(2048) <= 256^2489$. This gives the sharp fixed width in bytes for retaining the whole multiset. Every sum of per-route costs survives, including visits for every layout and every pair or triple count. We do not assert a storage lower bound for answering just these queries. Sixteen separately coded groups of 128 need $16 dot 219=3504$ bytes and preserve such sums on aligned unions of groups.
+
+*An alternative for replay.* With sorted ranks take $ell=floor(log_2(K/t))$ for $1 <= t <= 4095$. Elias–Fano stores the low $ell$ bits of each rank and marks positions $floor(r_i/2^ell)+i$ in a bitmap of $floor((K-1)/2^ell)+t$ bits. These positions strictly increase. Subtracting $i$ recovers the high part. The whole log uses 2,615 bytes, or 3,648 in separately rounded groups of 128. We store neither a search index nor optional skip pointers.
+
+#note[*Decision rule for this replay.* Save the sequence if a future analysis might move a boundary. Save one histogram per 128 tokens for prefixes of length 128 and 512 and aligned batches of 256. For a static layout scored on the whole log, one histogram suffices.]
+
+#block(fill:rgb("#f1f6f5"), inset:7pt, width:100%)[#set text(size:10pt)
+*Attribution.* These are standard constructions. See #link("https://doi.org/10.1109/TIT.1973.1054929")[Cover, _Enumerative Source Encoding_, Example 2], #link("https://page.math.tu-berlin.de/~felsner/SemWS17-18/Ruskey-Comb-Gen.pdf#page=87")[Ruskey, _Combinatorial Generation_, §4.3, Eq. (4.10)], and #link("https://arxiv.org/abs/1206.4300")[Vigna, _Quasi-Succinct Indices_]. For a different approach to unordered data see #link("https://arxiv.org/abs/1401.6410")[Steinruecken, _Compressing Sets and Multisets of Sequences_]. Our contribution here is the placement comparison and its verification.
+]
+
+#pagebreak()
+#heading(numbering:none)[J.1. Payloads, replay cost and a failed shortcut]
+The first table compares formats on the twelve calibration logs in Section 9. Times are median elapsed milliseconds for one encode and one decode per log on a single CPU thread (Core i9-13900HX, CPython 3.13.7). The inputs are Python lists of four IDs. Encoding includes validation, ranking and any sorting. Decoding returns lists of increasing tuples. The measurements exclude loading, converting the input arrays, checking layouts and writing files.
+
+#grid((1.45fr,1.35fr,0.85fr,0.9fr,0.9fr),[Format],[Order kept],[Bytes],[Encode],[Decode],
+[20 bits per set],[Token],[5,120],[4.85],[4.75],
+[Base-$K$ sequence],[Token],[4,935],[7.96],[16.58],
+[Ranked groups],[128-token groups],[3,504],[18.50],[268.00],
+[Elias–Fano groups],[128-token groups],[3,648],[4.89],[4.07],
+[Ranked histogram],[None],[2,489],[887.93],[2,544.74],
+[Elias–Fano histogram],[None],[2,615],[5.34],[6.34])
+
+The smaller histogram requires operations on large integers in this implementation. These single-pass observations in a fixed order characterize the reference code only. Four one-byte IDs use 8,192 bytes. Four six-bit IDs use 6,144 and can retain the ID order. Neither comparison includes scores, framing, integrity checks, resident memory or the cost of collecting IDs.
+
+*Comparing counts in bytes.* There are 2,016 possible pairs and 41,664 triples. Each counter ranges from 0 to 2,048 inclusive. The third column uses twelve bits per counter. For the last column, encode any nonnegative table with $d$ bins and total $m$ by ranking its multiset among $binom(d+m-1,m)$ possibilities. This is a size calculation, ignoring route consistency.
+#grid((1.5fr,1fr,1fr,1.1fr),[Counts],[32-bit],[12-bit],[Fixed total],
+[Pairs ($m=12288$)],[8,064],[3,024],[1,048],
+[Triples ($m=8192$)],[166,656],[62,496],[4,016])
+
+These are format costs, not minima for realizable summaries. For example, a route histogram also answers triple queries. The 3,024-byte dense pair budget holds the exact ranked route histogram through 2,576 tokens. The next token exceeds it since $H(2576) <= 256^3024 < H(2577)$ and $H$ increases. For longer logs the chosen counter width must still accommodate every possible count. A sparse list with a 16-bit triple index and a 12-bit count would use 17,360 to 18,316 bytes here, given 4,960 to 5,233 nonzero triples and a known list length.
+
+*Why order matters.* All six formats reproduced the labelled tables and calibration scores of all 228 recorded rows, including the 84 in Section 9. As a negative control, we treated a decoded histogram in colex order as chronological. The visit total on the first 128 tokens changed in 83 of 84 rows and the vector of eight 256-token batch peaks changed in all 84. Among the same eight pair-generated candidates the winning partition changed in 12 of 12 fits at prefix 128, ten at 512 and none at 2,048. Both grouped formats preserved all these quantities. We compare partitions up to device renaming. The eight peaks here use calibration tokens, separate from the later tokens in Appendix I. The examples concern calibration data with repeated layouts. They give no evidence of faster distributed inference.
