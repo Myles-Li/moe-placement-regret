@@ -4,9 +4,9 @@ If two selected experts live on the same device, a dispatcher can send the token
 
 On one table of 32 equally loaded experts, **any fixed layout** can cost at least **19/24 of an extra destination per token** relative to an optimizer that sees the full routes. This means that for each layout some compatible workload forces the gap. The workload can differ across layouts. [MoEAtlas](https://openreview.net/forum?id=ZLsVILQZCN) and [rowstride](https://rstation.ai/problems/sparse_moe/papers/2) already showed that pair counts can miss changes or rank layouts incorrectly. Here the adversary covers every balanced layout for a single table.
 
-**What changes if we save all triples?** Minimizing a score based on these counts guarantees **at most 1/4 of an extra visit** per token. The upper bound uses a classical [Galambos inequality](https://www.ism.ac.jp/editsec/aism/pdf/043_2_0261.pdf#page=19). For the lower bound we take two copies of the parity example in MoEAtlas, Appendix D.5.4, and prove that even mixing their experts across four devices cannot avoid the loss. This is a different information model. The two pair-only constants remain open.
+**What changes if we save all triples?** Globally minimizing a score based on these counts guarantees **at most 1/4 of an extra visit** per token. The upper bound uses a classical [Galambos inequality](https://www.ism.ac.jp/editsec/aism/pdf/043_2_0261.pdf#page=19). For the lower bound we take two copies of the parity example in MoEAtlas, Appendix D.5.4, and prove that even mixing their experts across four devices cannot avoid the loss. This is a different information model. The two pair-only constants remain open.
 
-**How much space would it take to keep the routes?** For 2,048 tokens selecting four of 64 experts, we can retain each set in token order in 4,935 bytes. If only whole-log totals matter, a 2,489-byte histogram retains every route frequency. Using that histogram for prefix decisions can change the winner.
+**How much space would it take to keep the routes?** For 2,048 tokens selecting four of 64 experts, we can retain each set in token order in 4,935 bytes, including support for reading any one of 16 aligned 128-token blocks in 310 bytes. If only whole-log totals matter, a 2,489-byte histogram retains every route frequency. Using that histogram for prefix decisions can change the winner.
 
 [Paper](paper.pdf) · [Typst source](paper.typ) · [Lean map](FORMAL.md) · [Exact verifier](verify.py) · [Route packing](route_codec.py)
 
@@ -28,7 +28,54 @@ Randomized guarantees average over one independent placement draw against a fixe
 
 Visits alone cannot predict distributed speed, accuracy or traffic on the busiest link. On the public last-layer data studied here, selecting among the same eight layouts by full-log visits sometimes hurt on later tokens. Allowing new swaps gave a small average improvement. These are comparisons of fitted layouts on a four-device replay, with shared held-out tokens and unequal search budgets.
 
-## New in v1.5.0 · What to keep for replay
+## Independent reads and scoring in v1.6.0
+
+Suppose you need just one of the 16 aligned blocks of 128 tokens. If you can read 309 bytes per block, the smallest possible log takes 4,936 bytes. Allow one more byte per read and the minimum falls to 4,935. Both results require exact recovery for every sequence of 2,048 unordered top-4 sets from 64 experts. Each block uses addresses fixed in advance, with no extra information about the input. [Appendix K](paper.pdf#page=36) gives the proof. The Lean theorem is [`RoutePacking.sharp`](RoutePacking.lean).
+
+| Ordered frame | Bytes stored | One contiguous read | What is shared |
+| --- | ---: | ---: | --- |
+| Separate byte alignment | 4,944 | 309 | Nothing |
+| `tight128` | 4,936 | 309 | Two nibbles of one byte per pair |
+| `joint128` | 4,935 | 310 | One to three bytes between neighbors |
+
+For a simple ordered format with block access, start with `tight128`. Saving the last byte requires overlap across every split of the readers into two nonempty groups. The lower bounds even allow scattered byte addresses. They assume that the addresses are chosen before reading the frame. These are payload and logical read sizes. They exclude framing, integrity tags, unaligned I/O and filesystem pages.
+
+```python
+from window_codec import encode, window, read_window
+from route_codec import pack
+from ef_direct import costs, score
+
+rows = [(0, 1, 2, 3), (0, 16, 32, 48)] * 1024
+mode = "tight128"  # or "joint128"
+frame = encode(rows, mode)
+start, n = window(mode, 7)
+# With a file, seek to the frame start plus start, then read n bytes.
+assert read_window(frame[start:start+n], mode, 7) == rows[896:1024]
+
+layout = tuple(i // 16 for i in range(64))
+table = costs(layout)
+assert score(pack(rows, "ef128"), table) == 5120
+```
+
+[window_codec.py](window_codec.py) accepts exactly 16 full blocks, numbered 0 through 15. It uses the same route sets as the older formats. Use `read_block(frame, mode, i)` if you have the whole byte string. Each independent read checks the relevant range and local fields. A valid byte edit can evade detection and change two blocks. Use separate integrity protection and preserve the neighboring digit for updates.
+
+[ef_direct.py](ef_direct.py) supports exactly 2,048 tokens in `ef128` and balanced four-device layouts. It reconstructs ranks and sums a table of 635,376 single-byte costs without restoring expert IDs. Always use the table built for that layout. A wrong table of the right length cannot be detected. The 3,648-byte frame saves 28.75% over `pair20` but discards token order inside each block. Totals over whole blocks survive. On the [12 calibration logs](access.csv), reading sorted position zero as chronological changed the first token's cost in 106 of 228 layout records. All 3,648 layout-block totals matched.
+
+**Which path should I use?** In our single-thread CPU benchmark on one frame and eight new layouts, starting without tables, decoding once by binary search took **0.30 ms** versus **6.57 ms** to build eight score tables and score by rank. A reusable 2.54 MB ID dictionary brought the eight-layout median to **0.061 ms** after its own setup. In a fixed-layout stress test with 768 frame scans, the median per-frame time for dense lookup was **32.46 µs** versus **33.51 µs** with the prepared ID dictionary. Dense was faster in eight of nine rounds at that length, with overlapping ranges. The stress test cycled the same twelve logs. It gives no universal break-even point or distributed speedup. See [Appendix L](paper.pdf#page=38) and the [reproduction protocol](#reproduce-the-window-and-scoring-results).
+
+For the original Python path, the prepared table scored a compressed frame in 1.43 ms versus 4.34 ms for unpacking and scoring. Building that table took 80.67 ms. If the same log will be tried under many new layouts, retaining the decoded IDs avoids repeated setup. In-memory 128-token reads took 243 µs with `tight128`, 246 µs with `joint128` and 275 µs with `pair20`. The first two full-frame decoders took 3.95 and 4.02 ms against 16.58 ms for the original whole-frame integer. All are single-machine observations.
+
+### Quick checks for this extension
+
+```sh
+python -B test_windows.py
+python -B access_replay.py
+python -B timing_summary.py
+```
+
+The first and third commands use the standard library. The middle command also needs a C++17 compiler as described below. It checks every rank against an independent lookup order and exercises both valid and malformed frames. The third reads the bundled timing samples. Full replay commands appear under [Optional public data replay](#optional-public-data-replay).
+
+## What to keep for replay from v1.5.0
 
 Keeping the sets of four IDs can cost **less** than keeping a dense pair table. The catch is token order. If the planner will choose a layout from the first 128 tokens, a single histogram of the entire log loses the very information it will need.
 
@@ -194,10 +241,32 @@ The program reads the calibration arrays only. It emits a CSV on standard output
 
 With `--timings`, per-log elapsed nanoseconds and median milliseconds go to standard error. [packing_times.csv](packing_times.csv) records the single pass in Appendix J.1 on a Core i9-13900HX, Windows, CPython 3.13.7 and NumPy 2.3.2. Each fit used the six modes once in CSV order, one thread, with the input already in Python lists. Times include rank conversion and any sorting, excluding archive I/O, array conversion, candidate generation and scoring. They will vary. Only the deterministic results are compared byte for byte after normalizing line endings. No raw or packed routes are distributed.
 
+### Reproduce the window and scoring results
+
+The optional data command `python -B check.py replay supplement.zip` also regenerates [access.csv](access.csv). This step needs the same C++17 compiler as the exact checks. To run this extension alone, use the following commands with the archive above. Use a shell that preserves ASCII output on redirection, such as an x64 developer command prompt on Windows.
+
+```sh
+python -B access_replay.py supplement.zip
+python -B access_replay.py supplement.zip --bench native > new_native.csv
+python -B access_replay.py supplement.zip --bench python > new_python.csv
+python -B timing_summary.py new_native.csv new_python.csv
+```
+
+[access_replay.py](access_replay.py) compares all 16 blocks per log in shuffled order (seed 2436) against original sets. Its first three size columns count bytes. Each log has 32 independent reads, 19 saved layout records including repeats, 304 comparisons per scoring method and a sum of the 19 fitted costs. The last columns record whether the first set changed and how many first-token costs changed when using the sorted `ef128` output. No raw or packed data leave the process group. The native checker receives in-memory frames and layouts on standard input. It emits per-block sums. The Python and C++ paths check the payload length and canonical rank stream.
+
+[Native samples](native_times.csv) and [Python samples](python_times.csv) are separate CPU experiments on a Core i9-13900HX, Windows x64, MSVC 19.41.34120 with /O2, CPython 3.13.7 and NumPy 2.3.2. Each uses one worker and a warm-up round. Method order is shuffled using seed 3619. No time threshold is a correctness test. Each CSV observation is an average in elapsed nanoseconds per job, before dividing by frame or layout count. The summary prints ranges and medians in microseconds. Timings exclude archive access, compilation, process startup, layout generation, validation of layouts and any network operations. The checks on rank streams are inside the measured scans. Hardware, cache history, compiler and concurrent CPU activity can change the results.
+
+[efscore.cpp](efscore.cpp) uses four paths. Binary search inverts the rank. The ID book and mask paths precompute a shared dictionary of 2,541,504 and 5,083,008 bytes respectively. Dense precomputes 635,376 bytes per layout. A single active table can be overwritten for the next layout. The native harness holds all alternatives to cross-check them. It reserves 32,768 bytes per cache record across the three alternative arrays. Only 8,192 bytes of IDs or ranks, or 16,384 bytes of masks, are needed per retained frame for a given method. These sizes exclude object and allocator overhead. Python lists and integers take more space.
+
+* The native benchmark takes the first eight distinct partitions of the saved records up to device renaming. It compares identical assignments and checks equal aggregate costs. There are nine measured rounds. The two `cold` jobs rebuild even the shared dictionaries in preallocated memory. Here cold refers to table construction. It does not imply a hardware cache flush.
+* `one` and `eight` use a new compressed frame with one or eight layouts and allow a previously built layout-independent dictionary. The single-layout paths stream. The others decode once and reuse the resulting frame representation. `reuse12`, `reuse192` and `reuse768` pay for layout preparation once per job, applying one assignment to successive frames from the twelve logs in cyclic order. Repetitions simulate reuse and add no independent data. `resident8` starts from materialized arrays and changes layouts. `ready` isolates accumulation with the arrays and fixed layout already prepared. If the same result is requested repeatedly it can simply be cached.
+* Native `build` measures filling each array in preallocated storage. Per round there are twelve builds per method, 96 jobs for `one`, 24 for `eight`, 48 for `resident8`, 1,536 for `ready` and twelve per other case. Dense includes construction for every fresh assignment. The mask path constructs device masks each time. For single-layout scans the harness streams the rank sequence without allocating a result per token.
+* Python uses seven measured rounds. Each round averages one call per log, or 16 shuffled in-memory slices per log for `read128`, and times one fresh cost table. `fixed` compares [the original decoder](route_codec.py) followed by device counting with rank accumulation using the same fixed partition and a prepared table. `ready` starts from lists. Encoding and decoding times are separate. Tiny differences are not evidence for a portable speed ordering.
+
 ## Attribution and licenses
 
-Suggested attribution is *MoE Placement Regret, [v1.5.0](https://github.com/Myles-Li/moe-placement-regret/releases/tag/v1.5.0), Minimax Regret in Top-4 Expert Placement from Pairwise Co-Activation*, followed by the linked version URL. Preserve existing credits and notices and identify modifications. The paper gives prior work and the AI assistance disclosure. The fresh four-device results are derived from rowstride's public data, credited above. This package does not redistribute the input archive.
+Suggested attribution is *MoE Placement Regret, [v1.6.0](https://github.com/Myles-Li/moe-placement-regret/releases/tag/v1.6.0), Minimax Regret in Top-4 Expert Placement from Pairwise Co-Activation*, with the linked version URL. Preserve existing credits and notices and identify modifications. The paper gives prior work and the AI assistance disclosure. The fresh four-device results are derived from rowstride's public data, credited above. This package does not redistribute the input archive.
 
-* Original Python files, cover.cpp, Lean sources, build settings and executable snippets are covered by the [MIT license](LICENSE-MIT). Retain its copyright and permission notices with substantial copies.
+* Original Python files, cover.cpp, efscore.cpp, Lean sources, build settings and executable snippets are covered by the [MIT license](LICENSE-MIT). Retain its copyright and permission notices with substantial copies.
 * Original paper text, source, PDF, tables, README and FORMAL.md are covered by [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The same grant applies to any rights held by the contributors in the selection and presentation of the original witness, upper-bound certificate and numerical files. No claim is made to ownership of mathematical facts, checksums or third-party material.
 * External references, routes, software, and fonts retain their own terms. Embedded subsets of Libertinus Serif and New Computer Modern Math retain the SIL Open Font License and GUST Font License respectively. See the [Typst assets notices](https://github.com/typst/typst-assets/blob/main/NOTICE). Python, NumPy, Lean, Mathlib and Typst are separate dependencies. No third-party licenses are replaced by these grants.

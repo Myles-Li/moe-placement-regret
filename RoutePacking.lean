@@ -1,3 +1,4 @@
+import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Order.WellFounded
 import Mathlib.Algebra.BigOperators.Group.List.Lemmas
 import Mathlib.Data.Nat.Choose.Basic
@@ -424,4 +425,453 @@ theorem ef_sizes :
 #print axioms paired
 #print axioms block
 #print axioms preserved
+
+/- Appendix K. A block has A possible ordered lists of route ranks.
+   Readers have fixed sets of byte addresses and no side channel. -/
+abbrev A : ℕ := 635376^128
+abbrev Block := Fin 16
+
+theorem projection {w : ℕ} (S : Block → Finset (Fin w))
+    (enc : (Block → Fin A) → Fin w → Fin 256)
+    (ok : ∀ x y i, (∀ p ∈ S i, enc x p = enc y p) → x i = y i)
+    (t : Finset Block) : A^t.card ≤ 256^(t.biUnion S).card := by
+  let extend (x : ↥t → Fin A) (i : Block) := if h : i ∈ t then x ⟨i,h⟩ else ⟨0, by decide +kernel⟩
+  let g (x : ↥t → Fin A) (p : ↥(t.biUnion S)) := enc (extend x) p.val
+  have inj : Function.Injective g := by
+    intro x y h
+    funext i
+    have eq := ok (extend x) (extend y) i (fun p hp =>
+      congrFun h ⟨p, Finset.mem_biUnion.mpr ⟨i, i.property, hp⟩⟩)
+    simpa only [extend, dif_pos i.property] using eq
+  simpa only [Fintype.card_fun, Fintype.card_fin, Fintype.card_coe] using
+    Fintype.card_le_of_injective g inj
+
+theorem needed {n b : ℕ} (lo : 256^b < A^n) {m : ℕ} (hi : A^n ≤ 256^m) :
+    b + 1 ≤ m := by
+  by_contra! h
+  exact lo.not_ge (hi.trans (Nat.pow_le_pow_right (by decide) (show m ≤ b by omega)))
+
+open Finset
+
+theorem local_bounds {w : ℕ} (S : Block → Finset (Fin w))
+    (h : ∀ t : Finset Block, A^t.card ≤ 256^(t.biUnion S).card) :
+    (∀ i, 309 ≤ (S i).card) ∧ (∀ i j, i ≠ j → 617 ≤ (S i ∪ S j).card) ∧
+    (∀ i j k, i ≠ j → i ≠ k → j ≠ k → 926 ≤ (S i ∪ (S j ∪ S k)).card) := by
+  refine ⟨fun i => ?_, fun i j hij => ?_, fun i j k hij hik hjk => ?_⟩
+  · have x := h {i}
+    rw [card_singleton, singleton_biUnion] at x
+    exact needed (b := 308) (by decide +kernel) x
+  · have x := h {i,j}
+    rw [card_insert_of_notMem (by simp [hij]), card_singleton, biUnion_insert,
+        singleton_biUnion] at x
+    exact needed (b := 616) (by decide +kernel) x
+  · have x := h {i,j,k}
+    rw [card_insert_of_notMem (by simp [hij,hik]), card_insert_of_notMem (by simp [hjk]),
+        card_singleton, biUnion_insert, biUnion_insert, singleton_biUnion] at x
+    exact needed (b := 925) (by decide +kernel) x
+
+theorem byte_lower {w : ℕ} (S : Block → Finset (Fin w))
+    (enc : (Block → Fin A) → Fin w → Fin 256)
+    (ok : ∀ x y i, (∀ p ∈ S i, enc x p = enc y p) → x i = y i)
+    (cap : ∀ i, (S i).card ≤ 309) : 4936 ≤ w := by
+  obtain ⟨single, pair, triple⟩ := local_bounds S (projection S enc ok)
+  let users (p : Fin w) := univ.filter (fun i => p ∈ S i)
+  have mem (i : Block) (p : Fin w) : i ∈ users p ↔ p ∈ S i := by simp [users]
+  have many (p : Fin w) : (users p).card ≤ 2 := by
+    by_cases hp : (users p).Nonempty
+    · obtain ⟨i,hi⟩ := hp
+      have small : ((users p).erase i).card ≤ 1 := by
+        apply card_le_one.mpr
+        intro j hj k hk
+        obtain ⟨hji,hj'⟩ := mem_erase.mp hj
+        obtain ⟨hki,hk'⟩ := mem_erase.mp hk
+        by_contra hjk
+        have t := triple i j k (Ne.symm hji) (Ne.symm hki) hjk
+        have a := card_union_add_card_inter (S j) (S k)
+        have b := card_union_add_card_inter (S i) (S j ∪ S k)
+        have c : 0 < (S j ∩ S k).card :=
+          card_pos.mpr ⟨p,mem_inter.mpr ⟨(mem j p).mp hj', (mem k p).mp hk'⟩⟩
+        have d : 0 < (S i ∩ (S j ∪ S k)).card :=
+          card_pos.mpr ⟨p,mem_inter.mpr ⟨(mem i p).mp hi, mem_union_left _ ((mem j p).mp hj')⟩⟩
+        have := cap i
+        have := cap j
+        have := cap k
+        omega
+      rw [card_erase_of_mem hi] at small
+      omega
+    · simp [not_nonempty_iff_eq_empty.mp hp]
+  let shared (i : Block) := (S i).filter (fun p => 1 < (users p).card)
+  have small (i : Block) : (shared i).card ≤ 1 := by
+    have other (p : Fin w) (hp : p ∈ shared i) : ∃ j, i ≠ j ∧ p ∈ S j := by
+      obtain ⟨_,h⟩ := mem_filter.mp hp
+      by_contra! hno
+      exact h.not_ge (card_le_one.mpr (by
+        intro j hj k hk
+        have hj' : i = j := by by_contra hne; exact hno j hne ((mem j p).mp hj)
+        have hk' : i = k := by by_contra hne; exact hno k hne ((mem k p).mp hk)
+        exact hj'.symm.trans hk'))
+    apply card_le_one.mpr
+    intro p hp q hq
+    obtain ⟨j,hij,hp'⟩ := other p hp
+    obtain ⟨k,hik,hq'⟩ := other q hq
+    have pi := (mem_filter.mp hp).1
+    have qi := (mem_filter.mp hq).1
+    have := cap i
+    have := cap j
+    have := cap k
+    by_cases hjk : j = k
+    · subst k
+      have a := pair i j hij
+      have b := card_union_add_card_inter (S i) (S j)
+      exact card_le_one.mp (show (S i ∩ S j).card ≤ 1 by omega)
+        p (mem_inter.mpr ⟨pi,hp'⟩) q (mem_inter.mpr ⟨qi,hq'⟩)
+    · have a := triple i j k hij hik hjk
+      have b := card_union_add_card_inter (S i) (S j ∪ S k)
+      have c := card_union_le (S j) (S k)
+      exact card_le_one.mp (show (S i ∩ (S j ∪ S k)).card ≤ 1 by omega)
+        p (mem_inter.mpr ⟨pi,mem_union_left _ hp'⟩) q (mem_inter.mpr ⟨qi,mem_union_right _ hq'⟩)
+  let wt (p : Fin w) := if 1 < (users p).card then 1 else (2 : ℕ)
+  let f (i : Block) (p : Fin w) := if p ∈ S i then wt p else 0
+  have rows (i : Block) : 617 ≤ ∑ p, f i p := by
+    have a : ∑ p, f i p = ∑ p ∈ S i, wt p := by simp [f]
+    have b : (∑ p ∈ S i, wt p) + (shared i).card = (S i).card * 2 := by
+      have c : (shared i).card = ∑ p ∈ S i, if 1 < (users p).card then 1 else (0 : ℕ) := by
+        simp [shared, ← sum_filter]
+      rw [c, ← sum_add_distrib]
+      calc
+        _ = ∑ _p ∈ S i, (2 : ℕ) := sum_congr rfl (fun p _ => by unfold wt; split <;> rfl)
+        _ = _ := by simp
+    have := small i
+    have := single i
+    omega
+  have cols (p : Fin w) : (∑ i, f i p) ≤ 2 := by
+    have a : ∑ i, f i p = (users p).card * wt p := by simp [f, ← sum_filter, users]
+    rw [a]
+    have := many p
+    unfold wt
+    split <;> omega
+  have a := sum_le_sum (s := univ) (fun i _ => rows i)
+  rw [sum_comm (f := f)] at a
+  have b := a.trans (sum_le_sum (fun p _ => cols p))
+  simp [Block] at b
+  omega
+
+#print axioms projection
+#print axioms needed
+#print axioms local_bounds
+#print axioms byte_lower
+
+/- A suffix starts at a shared field of a bytes. It owes its predecessor
+   one digit z < prev. All starts and readers are independent of the data. -/
+abbrev Stream := ℕ → Fin A
+
+def LocalCode (q a prev n w : ℕ) : Prop :=
+  ∃ E : ℕ → Stream → List ℕ,
+    (∀ z, z < prev → ∀ x, (E z x).length = w ∧ (∀ c ∈ E z x, c < 256) ∧
+      roll 256 ((E z x).take a) % prev = z) ∧
+    ∀ i, i < n → ∃ o, o + q ≤ w ∧ ∃ D : List ℕ → ℕ,
+      ∀ z, z < prev → ∀ x, D (((E z x).drop o).take q) = (x i).val
+
+theorem empty_code (q : ℕ) : LocalCode q 0 1 0 0 := by
+  refine ⟨fun _ _ => [], fun z hz _ => ?_, fun i hi => by omega⟩
+  simp [roll, show z = 0 by omega]
+
+theorem local_step {q a prev n w b d L R : ℕ}
+    (shape : a + d + b = q) (fit : b ≤ w)
+    (cap : prev * L ≤ 256^a) (space : A ≤ R * L * 256^d)
+    (hp : 0 < prev) (hl : 0 < L)
+    (tail : LocalCode q b R n w) :
+    LocalCode q a prev (n+1) (a+d+w) := by
+  obtain ⟨e,fmt,reads⟩ := tail
+  let low (x : Stream) := (x 0).val % 256^d
+  let hi (x : Stream) := (x 0).val / 256^d
+  let carry (x : Stream) := hi x / L
+  let left (z : ℕ) (x : Stream) := z + prev * (hi x % L)
+  let suffix (x : Stream) := e (carry x) (fun i => x (i+1))
+  let pre (z : ℕ) (x : Stream) := digits 256 a (left z x) ++ digits 256 d (low x)
+  let E (z : ℕ) (x : Stream) := pre z x ++ suffix x
+  have pd : 0 < (256 : ℕ)^d := Nat.pow_pos (by decide)
+  have carry_lt (x : Stream) : carry x < R :=
+    (Nat.div_lt_iff_lt_mul hl).mpr ((Nat.div_lt_iff_lt_mul pd).mpr
+      ((x 0).isLt.trans_le space))
+  have left_lt (z) (hz : z < prev) (x : Stream) : left z x < 256^a := by
+    apply lt_of_lt_of_le _ cap
+    have h := Nat.mul_le_mul_left prev (show hi x % L + 1 ≤ L from Nat.mod_lt _ hl)
+    rw [Nat.mul_add, Nat.mul_one] at h
+    unfold left
+    omega
+  have len (z) (x) : (pre z x).length = a+d := by
+    simp only [pre, List.length_append, (digit_format (b := 256) (by decide) _ _).1]
+  have lp (z) (x) : (E z x).take a = digits 256 a (left z x) := by
+    rw [show E z x = digits 256 a (left z x) ++ (digits 256 d (low x) ++ suffix x)
+        by simp [E,pre], List.take_left' (digit_format (by decide) _ _).1]
+  have drop (z) (x) : (E z x).drop (a+d) = suffix x := by
+    change (pre z x ++ suffix x).drop _ = _
+    rw [← len z x, List.drop_left]
+  refine ⟨E, ?_, ?_⟩
+  · intro z hz x
+    obtain ⟨l,v,_⟩ := fmt _ (carry_lt x) (fun i => x (i+1))
+    refine ⟨by rw [show E z x = pre z x ++ suffix x from rfl,
+                       List.length_append, len]; exact congrArg (a+d+·) l, ?_, ?_⟩
+    · intro c hc
+      rcases List.mem_append.mp hc with h|h
+      · rcases List.mem_append.mp h with f|f
+        · exact (digit_format (by decide) _ _).2 c f
+        · exact (digit_format (by decide) _ _).2 c f
+      · exact v c h
+    · rw [lp, roll_split (by decide) (left_lt z hz x)]
+      simp only [left, Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hz]
+  · intro i hi'
+    cases i with
+    | succ i =>
+      obtain ⟨o,ho,D,H⟩ := reads i (by omega)
+      refine ⟨a+d+o,by omega,D,?_⟩
+      intro z hz x
+      rw [← List.drop_drop, drop]
+      exact H _ (carry_lt x) (fun j => x (j+1))
+    | zero =>
+      let D (s : List ℕ) := roll 256 ((s.drop a).take d) +
+        256^d * (roll 256 (s.take a) / prev + L * (roll 256 (s.drop (a+d)) % R))
+      refine ⟨0, by omega, D, ?_⟩
+      intro z hz x
+      have mid : ((E z x).drop a).take d = digits 256 d (low x) := by
+        rw [show E z x = digits 256 a (left z x) ++ (digits 256 d (low x) ++ suffix x)
+          by simp [E,pre], List.drop_left' (digit_format (by decide) _ _).1,
+          List.take_left' (digit_format (by decide) _ _).1]
+      have endval : roll 256 ((suffix x).take b) % R = carry x :=
+        (fmt _ (carry_lt x) (fun i => x (i+1))).2.2
+      unfold D
+      rw [List.drop_zero, List.drop_take, List.take_take, List.take_take,
+          min_eq_left (show d ≤ q-a by omega), min_eq_left (show a ≤ q by omega),
+          mid, lp, List.drop_take, drop, show q-(a+d) = b by omega, endval,
+          roll_split (by decide) (left_lt z hz x), roll_split (by decide) (show low x < 256^d from Nat.mod_lt _ pd)]
+      simp only [left, Nat.add_mul_div_left _ _ hp, Nat.div_eq_of_lt hz, zero_add,
+                 carry, Nat.mod_add_div, hi, low]
+
+set_option maxHeartbeats 1000000 in
+theorem windows309 : LocalCode 309 0 1 16 4936 := by
+  refine local_step (b := 1) (d := 308) (L := 1) (R := 16) (w := 4628)
+    rfl (by decide) (by decide +kernel) (by decide +kernel) (by decide) (by decide) ?_
+  refine local_step (b := 0) (d := 308) (L := 16) (R := 1) (w := 4319)
+    rfl (by decide) (by decide +kernel) (by decide +kernel) (by decide) (by decide) ?_
+  refine local_step (b := 1) (d := 308) (L := 1) (R := 16) (w := 4011)
+    rfl (by decide) (by decide +kernel) (by decide +kernel) (by decide) (by decide) ?_
+  refine local_step (b := 0) (d := 308) (L := 16) (R := 1) (w := 3702)
+    rfl (by decide) (by decide +kernel) (by decide +kernel) (by decide) (by decide) ?_
+  refine local_step (b := 1) (d := 308) (L := 1) (R := 16) (w := 3394)
+    rfl (by decide) (by decide +kernel) (by decide +kernel) (by decide) (by decide) ?_
+  refine local_step (b := 0) (d := 308) (L := 16) (R := 1) (w := 3085)
+    rfl (by decide) (by decide +kernel) (by decide +kernel) (by decide) (by decide) ?_
+  refine local_step (b := 1) (d := 308) (L := 1) (R := 16) (w := 2777)
+    rfl (by decide) (by decide +kernel) (by decide +kernel) (by decide) (by decide) ?_
+  refine local_step (b := 0) (d := 308) (L := 16) (R := 1) (w := 2468)
+    rfl (by decide) (by decide +kernel) (by decide +kernel) (by decide) (by decide) ?_
+  refine local_step (b := 1) (d := 308) (L := 1) (R := 16) (w := 2160)
+    rfl (by decide) (by decide +kernel) (by decide +kernel) (by decide) (by decide) ?_
+  refine local_step (b := 0) (d := 308) (L := 16) (R := 1) (w := 1851)
+    rfl (by decide) (by decide +kernel) (by decide +kernel) (by decide) (by decide) ?_
+  refine local_step (b := 1) (d := 308) (L := 1) (R := 16) (w := 1543)
+    rfl (by decide) (by decide +kernel) (by decide +kernel) (by decide) (by decide) ?_
+  refine local_step (b := 0) (d := 308) (L := 16) (R := 1) (w := 1234)
+    rfl (by decide) (by decide +kernel) (by decide +kernel) (by decide) (by decide) ?_
+  refine local_step (b := 1) (d := 308) (L := 1) (R := 16) (w := 926)
+    rfl (by decide) (by decide +kernel) (by decide +kernel) (by decide) (by decide) ?_
+  refine local_step (b := 0) (d := 308) (L := 16) (R := 1) (w := 617)
+    rfl (by decide) (by decide +kernel) (by decide +kernel) (by decide) (by decide) ?_
+  refine local_step (b := 1) (d := 308) (L := 1) (R := 16) (w := 309)
+    rfl (by decide) (by decide +kernel) (by decide +kernel) (by decide) (by decide) ?_
+  refine local_step (b := 0) (d := 308) (L := 16) (R := 1) (w := 0)
+    rfl (by decide) (by decide +kernel) (by decide +kernel) (by decide) (by decide) ?_
+  exact empty_code _
+
+set_option maxHeartbeats 1000000 in
+theorem windows310 : LocalCode 310 0 1 16 4935 := by
+  refine local_step (b := 3) (d := 307) (L := 1) (R := 2873) (w := 4628)
+    rfl (by decide) (by decide +kernel) (by decide +kernel) (by decide) (by decide) ?_
+  refine local_step (b := 1) (d := 306) (L := 5839) (R := 126) (w := 4319)
+    rfl (by decide) (by decide +kernel) (by decide +kernel) (by decide) (by decide) ?_
+  refine local_step (b := 2) (d := 307) (L := 2) (R := 1437) (w := 4011)
+    rfl (by decide) (by decide +kernel) (by decide +kernel) (by decide) (by decide) ?_
+  refine local_step (b := 1) (d := 307) (L := 45) (R := 64) (w := 3702)
+    rfl (by decide) (by decide +kernel) (by decide +kernel) (by decide) (by decide) ?_
+  refine local_step (b := 2) (d := 307) (L := 4) (R := 719) (w := 3394)
+    rfl (by decide) (by decide +kernel) (by decide +kernel) (by decide) (by decide) ?_
+  refine local_step (b := 1) (d := 307) (L := 91) (R := 32) (w := 3085)
+    rfl (by decide) (by decide +kernel) (by decide +kernel) (by decide) (by decide) ?_
+  refine local_step (b := 2) (d := 307) (L := 8) (R := 360) (w := 2777)
+    rfl (by decide) (by decide +kernel) (by decide +kernel) (by decide) (by decide) ?_
+  refine local_step (b := 1) (d := 307) (L := 182) (R := 16) (w := 2468)
+    rfl (by decide) (by decide +kernel) (by decide +kernel) (by decide) (by decide) ?_
+  refine local_step (b := 2) (d := 307) (L := 16) (R := 180) (w := 2160)
+    rfl (by decide) (by decide +kernel) (by decide +kernel) (by decide) (by decide) ?_
+  refine local_step (b := 1) (d := 307) (L := 364) (R := 8) (w := 1851)
+    rfl (by decide) (by decide +kernel) (by decide +kernel) (by decide) (by decide) ?_
+  refine local_step (b := 2) (d := 307) (L := 32) (R := 90) (w := 1543)
+    rfl (by decide) (by decide +kernel) (by decide +kernel) (by decide) (by decide) ?_
+  refine local_step (b := 1) (d := 307) (L := 728) (R := 4) (w := 1234)
+    rfl (by decide) (by decide +kernel) (by decide +kernel) (by decide) (by decide) ?_
+  refine local_step (b := 2) (d := 307) (L := 64) (R := 45) (w := 926)
+    rfl (by decide) (by decide +kernel) (by decide +kernel) (by decide) (by decide) ?_
+  refine local_step (b := 1) (d := 307) (L := 1456) (R := 2) (w := 617)
+    rfl (by decide) (by decide +kernel) (by decide +kernel) (by decide) (by decide) ?_
+  refine local_step (b := 3) (d := 306) (L := 128) (R := 5746) (w := 310)
+    rfl (by decide) (by decide +kernel) (by decide +kernel) (by decide) (by decide) ?_
+  refine local_step (b := 0) (d := 307) (L := 2919) (R := 1) (w := 0)
+    rfl (by decide) (by decide +kernel) (by decide +kernel) (by decide) (by decide) ?_
+  exact empty_code _
+
+#print axioms local_step
+#print axioms windows309
+#print axioms windows310
+
+
+/- Appendix L. The dense score table counts the occupied devices.
+   No balance assumption is needed for this identity. -/
+def table (L : ℕ → Fin 4) (r : ℕ) : ℕ :=
+  (univ.filter (fun d => ∃ e ∈ (unrank 64 4 r).toFinset, L e = d)).card
+
+def visits (L : ℕ → Fin 4) (xs : List ℕ) := (xs.toFinset.image L).card
+
+theorem direct (L : ℕ → Fin 4) (x : Route) :
+    table L (rank 4 x.val) = visits L x.val := by
+  unfold table visits
+  rw [from_rank x.property]
+  congr 1
+  ext d
+  simp [mem_image]
+
+theorem ef_total {k : ℕ} (L : ℕ → Fin 4) (x : Fin k → Route)
+    (σ : Equiv.Perm (Fin k)) (b : ℕ) :
+    let r := fun i => rank 4 (x (σ i)).val
+    (∑ i, table L (r i % b + b * (pos b r i - i.val))) =
+      ∑ i, visits L (x i).val := by
+  let r := fun i => rank 4 (x (σ i)).val
+  refine Eq.trans ?_ (Equiv.sum_comp σ (fun i => visits L (x i).val))
+  apply sum_congr rfl
+  intro i _
+  exact (congrArg (table L) (ef_recover b r i)).trans (direct L (x (σ i)))
+
+set_option exponentiation.threshold 5000 in
+theorem frame_lower {w : ℕ} (enc : (Block → Fin A) → Fin w → Fin 256)
+    (ok : Function.Injective enc) : 4935 ≤ w := by
+  have h := Fintype.card_le_of_injective enc ok
+  simp only [Fintype.card_fun, Fintype.card_fin, Block, A, ← pow_mul] at h
+  by_contra! hlt
+  exact widths.2.2.1.not_ge (h.trans
+    (Nat.pow_le_pow_right (by decide) (show w ≤ 4934 by omega)))
+
+#print axioms direct
+#print axioms ef_total
+#print axioms frame_lower
+
+/- Connect contiguous list recovery to the nonadaptive probe model. -/
+def Feasible (q w : ℕ) : Prop :=
+  ∃ (enc : (Block → Fin A) → Fin w → Fin 256) (S : Block → Finset (Fin w)),
+    (∀ i, (S i).card ≤ q) ∧
+    ∀ x y i, (∀ p ∈ S i, enc x p = enc y p) → x i = y i
+
+theorem probes {q w : ℕ} (h : LocalCode q 0 1 16 w) : Feasible q w := by
+  obtain ⟨e,fmt,reads⟩ := h
+  let extend (x : Block → Fin A) (j : ℕ) := if hj : j < 16 then x ⟨j,hj⟩ else x 0
+  let buf (x : Block → Fin A) := e 0 (extend x)
+  have len (x) : (buf x).length = w := (fmt 0 (by decide) (extend x)).1
+  have small (x) (p : Fin w) : p.val < (buf x).length := by rw [len]; exact p.isLt
+  let enc (x) (p : Fin w) : Fin 256 :=
+    ⟨(buf x)[p.val]'(small x p), (fmt 0 (by decide) (extend x)).2.1 _ (List.getElem_mem _)⟩
+  have readers (i : Block) := reads i.val i.isLt
+  choose o ho using readers
+  let addr (i : Block) (j : Fin q) : Fin w :=
+    ⟨o i + j.val, (Nat.add_lt_add_left j.isLt (o i)).trans_le (ho i).1⟩
+  refine ⟨enc, fun i => univ.image (addr i), fun i => ?_, ?_⟩
+  · exact card_image_le.trans (by simp)
+  intro x y i agree
+  obtain ⟨D,good⟩ := (ho i).2
+  have eq : ((buf x).drop (o i)).take q = ((buf y).drop (o i)).take q := by
+    apply List.ext_getElem
+    · simp only [List.length_take, List.length_drop, len]
+    intro j hx hy
+    have hj : j < q := by rw [List.length_take] at hx; omega
+    have g := congrArg Fin.val (agree _ (mem_image.mpr
+      ⟨⟨j,hj⟩,mem_univ _,rfl⟩))
+    rw [List.getElem_take, List.getElem_take, List.getElem_drop, List.getElem_drop]
+    exact g
+  have v := (good 0 (by decide) (extend x)).symm.trans
+    ((congrArg D eq).trans (good 0 (by decide) (extend y)))
+  apply Fin.ext
+  simpa only [extend, dif_pos i.isLt] using v
+
+theorem sharp :
+    (Feasible 309 4936 ∧ ∀ w, Feasible 309 w → 4936 ≤ w) ∧
+    (Feasible 310 4935 ∧ ∀ w, Feasible 310 w → 4935 ≤ w) := by
+  refine ⟨⟨probes windows309,?_⟩, ⟨probes windows310,?_⟩⟩
+  · rintro w ⟨enc,S,cap,ok⟩
+    exact byte_lower S enc ok cap
+  · rintro w ⟨enc,S,_,ok⟩
+    apply frame_lower enc
+    intro x y eq
+    exact funext (fun i => ok x y i fun p _ => congrFun eq p)
+
+#print axioms probes
+#print axioms sharp
+
+/- Little-endian tight128. A pair consists of 617 bytes. The lower
+   309 bytes and the upper 309 bytes have one byte in common. -/
+set_option exponentiation.threshold 5000 in
+theorem tightPair (x y : Fin A) :
+    let z := x.val + 2^2468 * y.val
+    z < 256^617 ∧ (z % 256^309) % 2^2468 = x.val ∧
+      (z / 256^308) / 16 = y.val := by
+  have lim : A ≤ 2^2468 := by decide +kernel
+  have hx := x.isLt.trans_le lim
+  have hy := y.isLt.trans_le lim
+  have p : 0 < (2 : ℕ)^2468 := by decide +kernel
+  have hmul := Nat.mul_le_mul_left (2^2468) (show y.val + 1 ≤ 2^2468 from hy)
+  rw [Nat.mul_add, Nat.mul_one] at hmul
+  dsimp only
+  refine ⟨?_,?_,?_⟩
+  · rw [show (256 : ℕ)^617 = 2^2468 * 2^2468 by decide +kernel]
+    exact (Nat.add_lt_add_right hx _).trans_le (by rw [Nat.add_comm]; exact hmul)
+  · rw [Nat.mod_mod_of_dvd _ (show (2 : ℕ)^2468 ∣ 256^309 from
+        ⟨16, by decide +kernel⟩), Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hx]
+  · rw [Nat.div_div_eq_div_mul, show (256 : ℕ)^308 * 16 = 2^2468 by decide +kernel,
+        Nat.add_mul_div_left _ _ p, Nat.div_eq_of_lt hx, zero_add]
+
+#print axioms tightPair
+
+/- At the global minimum no nontrivial cut of the readers can be disjoint. -/
+def cutLen (n : ℕ) := [0,309,617,926,1234,1543,1851,2160,2468,
+                        2776,3085,3393,3702,4010,4319,4627,4935][n]?.getD 0
+
+set_option maxHeartbeats 800000 in
+set_option exponentiation.threshold 5000 in
+theorem cut_sizes : ∀ i : Fin 15,
+    256^(cutLen (i.val+1) - 1) < A^(i.val+1) ∧
+    cutLen (i.val+1) + cutLen (16-(i.val+1)) = 4936 := by decide +kernel
+
+theorem connected (S : Block → Finset (Fin 4935))
+    (enc : (Block → Fin A) → Fin 4935 → Fin 256)
+    (ok : ∀ x y i, (∀ p ∈ S i, enc x p = enc y p) → x i = y i)
+    (t : Finset Block) (h : 0 < t.card) (k : t.card < 16) :
+    ¬ Disjoint (t.biUnion S) (tᶜ.biUnion S) := by
+  have lower (u : Finset Block) (hu : 0 < u.card) (ku : u.card < 16) :
+      cutLen u.card ≤ (u.biUnion S).card ∧
+      cutLen u.card + cutLen (16-u.card) = 4936 := by
+    have z := cut_sizes ⟨u.card-1,by omega⟩
+    simp only [Nat.sub_add_cancel hu] at z
+    have j := needed z.1 (projection S enc ok u)
+    exact ⟨by omega,z.2⟩
+  intro dis
+  have size : tᶜ.card = 16-t.card := by
+    rw [compl_eq_univ_sdiff, card_sdiff_of_subset (subset_univ t)]
+    simp [Block]
+  obtain ⟨lo,eq⟩ := lower t h k
+  have hi := (lower tᶜ (by omega) (by omega)).1
+  rw [size] at hi
+  have cap : (t.biUnion S ∪ tᶜ.biUnion S).card ≤ 4935 :=
+    (card_le_univ _).trans (by simp)
+  rw [card_union_of_disjoint dis] at cap
+  omega
+
+#print axioms cut_sizes
+#print axioms connected
 end RoutePacking

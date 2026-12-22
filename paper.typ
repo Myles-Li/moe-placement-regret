@@ -25,7 +25,7 @@ A simple example uses the 20 lines of the affine plane of order four. Each of it
 
 #note[*Main finding.* Nonuniform pair counts can be more damaging. For one table on 32 experts, every fixed placement has a compatible routing law under which it costs at least $67/24$ visits and the best placement costs exactly $2$. The law may depend on the placement. No single law could defeat all placements.]
 
-This changes the choice facing a team with a hard tolerance. A pair-only deterministic planner cannot promise a gap of three quarters of a visit for all workloads. Teams with a typical-case goal should measure how often the missing information changes a decision. In our replay, even ranking candidates on the complete calibration log sometimes hurt on later tokens. Appendix H asks how much the worst case improves with triples. Appendix I tests candidate sets. Appendix J asks which route details to keep for replay.
+This changes the choice facing a team with a hard tolerance. A pair-only deterministic planner cannot promise a gap of three quarters of a visit for all workloads. Teams with a typical-case goal should measure how often the missing information changes a decision. In our replay, even ranking candidates on the complete calibration log sometimes hurt on later tokens. Appendix H asks how much the worst case improves with triples. Appendix I tests candidate sets. Appendices J–L compare storage, independent reads and the cost of replay.
 
 #pagebreak()
 = Model and guarantees
@@ -566,3 +566,94 @@ The smaller histogram requires operations on large integers in this implementati
 These are format costs, not minima for realizable summaries. For example, a route histogram also answers triple queries. The 3,024-byte dense pair budget holds the exact ranked route histogram through 2,576 tokens. The next token exceeds it since $H(2576) <= 256^3024 < H(2577)$ and $H$ increases. For longer logs the chosen counter width must still accommodate every possible count. A sparse list with a 16-bit triple index and a 12-bit count would use 17,360 to 18,316 bytes here, given 4,960 to 5,233 nonzero triples and a known list length.
 
 *Why order matters.* All six formats reproduced the labelled tables and calibration scores of all 228 recorded rows, including the 84 in Section 9. As a negative control, we treated a decoded histogram in colex order as chronological. The visit total on the first 128 tokens changed in 83 of 84 rows and the vector of eight 256-token batch peaks changed in all 84. Among the same eight pair-generated candidates the winning partition changed in 12 of 12 fits at prefix 128, ten at 512 and none at 2,048. Both grouped formats preserved all these quantities. We compare partitions up to device renaming. The eight peaks here use calibration tokens, separate from the later tokens in Appendix I. The examples concern calibration data with repeated layouts. They give no evidence of faster distributed inference.
+
+#pagebreak()
+#heading(numbering:none)[Appendix K. A sharp cost for independent reads]
+Can a planner recover any one of sixteen 128-token blocks without decoding its neighbors? The catch is rounding. Giving each block 309 whole bytes costs 4,944 bytes. Combining all blocks as a single integer takes just 4,935 bytes. We determine exactly how many bytes one must read to reach that smaller size.
+
+#note[*Fixed-address theorem.* Consider all 2,048-token sequences from Appendix J. The encoder outputs a fixed number of bytes. Each block reader has fixed addresses independent of their contents and no other information about the input. If a reader may inspect at most 309 bytes, the minimum frame size is *4,936 bytes*. With 310 bytes it is *4,935*. Both minima admit a single contiguous read per block. The lower bounds allow scattered reads.]
+
+The decoder knows the block number and the code. It must recover token order and the set of four experts at each position. Layouts are irrelevant to this requirement. One may read a byte shared with another window. We charge that byte to both readers' budgets but only once to storage. This model excludes adaptive addresses, free input-dependent metadata, distributional assumptions and errors.
+
+*Why one byte is unavoidable at 309.* Each block can take $A=K^128$ values, independently. For any set $T$ of readers with address sets $S_i$, fix all other inputs. Two assignments to the blocks in $T$ must differ somewhere in the union of the addresses they read. Thus
+$ A^(abs(T)) <= 256^(abs(union_(i in T) S_i)). $
+For one, two and three blocks, the required numbers of distinct bytes are 309, 617 and 926. These are integer comparisons, for example $256^925 < A^3 <= 256^926$.
+
+Each reader therefore uses exactly 309 addresses. Two readers can share at most one byte. If a reader shares two distinct bytes with two different readers, the three together use at most $3 dot 309 - 2 = 925$ addresses. The same contradiction arises if one address belongs to three readers. Each block can therefore share at most one byte and only with one neighbor. Counting each private byte in full and each shared byte by halves gives at least $16(308+1/2)=4936$ bytes.
+
+*Reaching 4,936.* Write each ordered block as a base-$K$ integer, first token least significant. Each integer needs 2,468 bits. Place two such integers $x,y$ into 617 little-endian bytes as $z=x+2^2468 y$. The first 309 bytes give $x$ after masking four high bits. The last 309 give $y$ after dropping four low bits. Concatenating eight pairs gives #raw("tight128"). This saves eight bytes over separate byte alignment. Any budget below 309 fails even for one block.
+
+*The cost of isolating groups.* At 4,935 bytes the readers must form a connected graph when edges denote shared addresses. Indeed, for each $1 <= j <= 15$ let $m(j)$ be the least integer with $A^j <= 256^(m(j))$. Direct integer comparison gives $m(j)+m(16-j)=4936$ for every split. If the two groups had disjoint addresses, applying the projection bound to each group would require at least 4,936 bytes. The one extra byte in #raw("tight128") lets the reader pairs stay separate. This argument concerns access sets. It makes no assertion about corruption spreading through a connected component.
+
+#pagebreak()
+#heading(numbering:none)[K.1. Reaching 4,935 with a 310-byte window]
+A window can use slightly more than one byte of its space to carry information for adjacent blocks. We adapt the spill technique of Dodis, Pătraşcu and Thorup to integer byte widths. The size cannot fall below 4,935 by the full sequence count in Appendix J.
+
+*Construction.* Use 16 consecutive windows of width 310, starting at byte zero. The overlap between windows $i$ and $i+1$ is $w_i$ bytes. With dummy end fields $w_0=w_(16)=0$, the list $w_1,dots,w_15$ is
+$ (3,1,2,1,2,1,2,1,2,1,2,1,2,1,3). $
+The total is 25, leaving $16 dot 310-25=4935$ distinct bytes. Window $i$ has $d_i=310-w_(i-1)-w_i$ private bytes. The first left radix is $L_1=1$. Recursively set
+$ R_i = ceil(A/(256^(d_i) L_i)), quad L_(i+1) = floor(256^(w_i)/R_i). $
+The table gives both radices. Block numbers start at one.
+#block[
+#set text(size:9.6pt)
+#grid((0.72fr,1fr,1fr,1fr,1fr,1fr,1fr,1fr,1fr),[$i$],[1],[2],[3],[4],[5],[6],[7],[8],
+[$L_i$],[1],[5839],[2],[45],[4],[91],[8],[182],
+[$R_i$],[2873],[126],[1437],[64],[719],[32],[360],[16],
+[$i$],[9],[10],[11],[12],[13],[14],[15],[16],
+[$L_i$],[16],[364],[32],[728],[64],[1456],[128],[2919],
+[$R_i$],[180],[8],[90],[4],[45],[2],[5746],[1])
+]
+For $0 <= x_i < A$, use successive division to write
+$ x_i = c_i + 256^(d_i) (ell_i+L_i r_i), quad 0 <= c_i < 256^(d_i), quad 0 <= ell_i < L_i. $
+Then $0 <= r_i < R_i$. Write $c_i$ privately and store $r_i+R_i ell_(i+1)$ in the shared field to the right. The word fits since $R_i L_(i+1) <= 256^(w_i)$. Its remainder modulo $R_i$ belongs to the left block and the quotient belongs to the right. This recovers all digits from the specified window alone. The two exterior digits vanish since $L_1=R_(16)=1$. This is #raw("joint128").
+
+*Scope.* The extra byte of reading saves one byte per frame. Tight packing is simpler. Updating a shared word requires preserving its other digit. A valid change to that word can alter both blocks undetected. Neither format provides integrity protection or promises a single physical I/O.
+
+#block(fill:rgb("#f1f6f5"), inset:7pt, width:100%)[#set text(size:9.8pt)
+*Prior work.* See #link("https://people.csail.mit.edu/mip/papers/succinct/succinct.pdf")[Pătraşcu, _Succincter_], #link("https://people.csail.mit.edu/mip/papers/trits/paper.pdf")[Dodis, Pătraşcu and Thorup, _An Alternative to Arithmetic Coding with Local Decodability_, Lemma 3] and #link("https://www.cs.princeton.edu/~hy2/files/succinct_dict.pdf")[Yu, _Nearly Optimal Static Las Vegas Succinct Dictionary_, Definition 4.15]. The specific contribution here is a finite byte schedule with matching lower bounds for this access model.
+]
+
+#pagebreak()
+#heading(numbering:none)[Appendix L. Scoring a compressed trace]
+Suppose a planner will evaluate several layouts on the same log. Reconstructing the ID lists for every candidate would exaggerate the benefit of operating on ranks. We compare four ways of answering the same question from the same 3,648 bytes. The input is #raw("ef128"), the grouped Elias–Fano format from Appendix J. Its payload is 28.75% smaller than #raw("pair20"), which preserves token order.
+
+*What survives.* Each 228-byte block gives 128 sorted colex ranks, including repetitions. For a layout $L$ let $D(L,r)$ be the number of distinct devices among the four experts of rank $r$. If $p_i$ is the position of the $i$th set bit counted from zero, and $u_i$ is the stored 12-bit low part, the exact block cost is
+$ sum_(i=0)^127 D(L,u_i + 4096 (p_i-i)). $
+Indeed, the second argument is the original rank at sorted position $i$. Summing a function over a permutation preserves the sum. One may tabulate the costs for $L$ in colex order once and accumulate the entries as the ranks arrive. This still decodes Elias–Fano. It skips the per-token conversion from rank to expert IDs.
+
+#grid((1fr,2.25fr,1.08fr,1fr),[Method],[What a rank supplies],[Table bytes],[Per frame],
+[Binary],[IDs by inverse binomial search],[1,280],[8,192],
+[ID book],[Four IDs from a shared array],[2,541,504],[8,192],
+[Masks],[64-bit expert incidence mask],[5,083,008],[16,384],
+[Dense],[One cost byte for this layout],[635,376],[8,192])
+The final column counts a reusable array of IDs, masks or 32-bit ranks in the native implementation. A streaming single-layout scan needs none of those arrays. Binary uses the compiled binomial constants. The two shared arrays survive layout changes. Masks count nonempty intersections with four 64-bit device sets. Dense rebuilds a cost table for each new layout. Keeping eight costs per rank takes 5,083,008 bytes. These counts exclude allocation overhead, scratch space, inputs and output.
+
+*Checks and a failure.* On twelve logs from [4], the two ordered formats returned the original set at every position in 384 shuffled block reads. All four native methods agreed with direct set counting on all $228 times 16 = 3648$ layout-block comparisons. The 228 recorded rows can repeat layouts. If we ask for the first token alone, sorting within the first block changed the set on all twelve logs and the cost on 106 of the 228 rows. For example, swapping a token confined to one device with a token touching all four leaves the same compressed block but changes that prefix cost by three.
+
+#block(fill:rgb("#f1f6f5"), inset:7pt, width:100%)[#set text(size:9.8pt)
+*Context.* Querying encoded values is standard. See #link("https://web.stanford.edu/class/cs245/spr2019/readings/c-store-compression.pdf")[Abadi, Madden and Ferreira, _Integrating Compression and Execution in Column-Oriented Database Systems_]. For a different use of local Elias–Fano lists see #link("https://pages.di.unipi.it/rossano/assets/pdf/papers/SIGIR14.pdf")[Ottaviano and Venturini, _Partitioned Elias–Fano Indexes_].
+]
+
+#pagebreak()
+#heading(numbering:none)[L.1. When does the table pay for itself?]
+We repeated the comparison on one CPU thread with the same twelve calibration logs. Each native job starts with compressed bytes unless marked resident. The eight alternatives are the first eight distinct partitions in the recorded layouts, ignoring device names. This experiment times evaluation of given layouts. It does not evaluate their statistical quality.
+
+#grid((2.05fr,1fr,1fr,1fr,1fr),[Job, in µs],[Binary],[ID book],[Masks],[Dense],
+[Build table only],[—],[1063],[2652],[802.5],
+[First one, with builds],[280.6],[1094],[2674],[844.8],
+[First eight, with builds],[300.2],[1112],[2696],[6572],
+[New layout],[280.3],[36.54],[38.34],[842.8],
+[Eight new layouts],[298.2],[60.95],[65.95],[6530],
+[Resident, eight new],[25.45],[25.08],[27.70],[6534],
+[Resident, prepared],[3.21],[3.19],[3.31],[1.31],
+[12 frames, per frame],[276.6],[35.26],[36.81],[99.45],
+[192 frames, per frame],[276.1],[33.61],[35.29],[35.47],
+[768 frames, per frame],[276.6],[33.51],[35.06],[32.46])
+
+The two first-use rows include filling the shared dictionaries. All other queries may reuse those dictionaries. Dense pays to build each new layout's table. Multi-layout jobs decode a frame just once. The last three rows apply a single new layout to a cyclic stream of the twelve frames, paying setup once per stream. They test reuse on the same small working set. Resident queries start from the relevant array. With both array and layout ready we isolate accumulation. In practice an unchanged answer can itself be cached.
+
+*Decision.* For one fresh frame, binary search avoided the construction cost. With a shared ID book, decoding once was effective when changing layouts. Dense beat the ID book in only one of nine rounds at 192 frames and eight of nine at 768. The ranges overlap at 768. There is no portable crossover estimate here.
+
+*Python comparison.* At fixed layout, processing one frame from bytes took 1.43 ms with the table prepared, against 4.34 ms for the original decoder followed by scoring. Filling the table took 80.67 ms. With the ranks or IDs already in lists the respective times fell to 153.4 and 340.3 µs. An in-memory 128-token read took 243.0, 245.6 and 274.6 µs for tight packing, shared windows and paired 20-bit IDs. Grouped Elias–Fano took 253.9 µs and returned sorted sets.
+
+*Protocol.* Medians of nine native and seven Python round means, after warm-up, with shuffled method order. Windows x64, Core i9-13900HX, MSVC 19.41 with optimization and CPython 3.13.7. Native buffers were preallocated. Archive I/O, candidate generation, process startup and model execution are excluded. The accompanying timing files report every round. These are local costs on a single machine. They do not measure distributed speed.

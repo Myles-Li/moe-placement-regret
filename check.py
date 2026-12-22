@@ -31,6 +31,8 @@ def finite():
             run([sys.executable,'-B',module+'.py'])
         run([sys.executable,'-B','strict.py'])
         run([sys.executable,'-B','test_packing.py','--all'])
+        for module in ('test_windows','access_replay','timing_summary'):
+            run([sys.executable,'-B',module+'.py'])
 
 def lean(cmd):
     os.environ['LEAN_NUM_THREADS']='1'
@@ -56,9 +58,9 @@ def lean(cmd):
         print('Verified',len(found),'axiom reports',flush=True)
 
 def replay(path):
-    for module in ('replay','sample','risk_replay','triple_replay','packing_replay'):
+    for module in ('replay','sample','risk_replay','triple_replay','packing_replay','access_replay'):
         b=run([sys.executable,'-B',module+'.py',path],stdout=subprocess.PIPE).stdout
-        output={'risk_replay':'risk','triple_replay':'triples','packing_replay':'packing'}.get(module,module)
+        output={'risk_replay':'risk','triple_replay':'triples','packing_replay':'packing','access_replay':'access'}.get(module,module)
         if b.splitlines()!=Path(output+'.csv').read_bytes().splitlines():
             raise ValueError('replay mismatch: '+module)
         print(module,'matched',flush=True)
