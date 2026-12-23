@@ -8,7 +8,9 @@ On one table of 32 equally loaded experts, **any fixed layout** can cost at leas
 
 **How much space would it take to keep the routes?** For 2,048 tokens selecting four of 64 experts, we can retain each set in token order in 4,935 bytes, including support for reading any one of 16 aligned 128-token blocks in 310 bytes. If only whole-log totals matter, a 2,489-byte histogram retains every route frequency. Using that histogram for prefix decisions can change the winner.
 
-[Paper](paper.pdf) · [Typst source](paper.typ) · [Lean map](FORMAL.md) · [Exact verifier](verify.py) · [Route packing](route_codec.py)
+[Paper](paper.pdf) · [LaTeX source](paper.tex) · [Rebuild the PDF](BUILD.md) · [Lean map](FORMAL.md) · [Exact verifier](verify.py) · [Route packing](route_codec.py)
+
+**v1.6.1** typesets the same study as an independent preprint in the official JMLR style. The proofs, certificates, data and experimental results are unchanged. The numbered entries in Section 11 retain the reference order of v1.6.0.
 
 ## Results and boundaries
 
@@ -30,7 +32,7 @@ Visits alone cannot predict distributed speed, accuracy or traffic on the busies
 
 ## Independent reads and scoring in v1.6.0
 
-Suppose you need just one of the 16 aligned blocks of 128 tokens. If you can read 309 bytes per block, the smallest possible log takes 4,936 bytes. Allow one more byte per read and the minimum falls to 4,935. Both results require exact recovery for every sequence of 2,048 unordered top-4 sets from 64 experts. Each block uses addresses fixed in advance, with no extra information about the input. [Appendix K](paper.pdf#page=36) gives the proof. The Lean theorem is [`RoutePacking.sharp`](RoutePacking.lean).
+Suppose you need just one of the 16 aligned blocks of 128 tokens. If you can read 309 bytes per block, the smallest possible log takes 4,936 bytes. Allow one more byte per read and the minimum falls to 4,935. Both results require exact recovery for every sequence of 2,048 unordered top-4 sets from 64 experts. Each block uses addresses fixed in advance, with no extra information about the input. [Appendix K](paper.pdf#page=31) gives the proof. The Lean theorem is [`RoutePacking.sharp`](RoutePacking.lean).
 
 | Ordered frame | Bytes stored | One contiguous read | What is shared |
 | --- | ---: | ---: | --- |
@@ -61,7 +63,7 @@ assert score(pack(rows, "ef128"), table) == 5120
 
 [ef_direct.py](ef_direct.py) supports exactly 2,048 tokens in `ef128` and balanced four-device layouts. It reconstructs ranks and sums a table of 635,376 single-byte costs without restoring expert IDs. Always use the table built for that layout. A wrong table of the right length cannot be detected. The 3,648-byte frame saves 28.75% over `pair20` but discards token order inside each block. Totals over whole blocks survive. On the [12 calibration logs](access.csv), reading sorted position zero as chronological changed the first token's cost in 106 of 228 layout records. All 3,648 layout-block totals matched.
 
-**Which path should I use?** In our single-thread CPU benchmark on one frame and eight new layouts, starting without tables, decoding once by binary search took **0.30 ms** versus **6.57 ms** to build eight score tables and score by rank. A reusable 2.54 MB ID dictionary brought the eight-layout median to **0.061 ms** after its own setup. In a fixed-layout stress test with 768 frame scans, the median per-frame time for dense lookup was **32.46 µs** versus **33.51 µs** with the prepared ID dictionary. Dense was faster in eight of nine rounds at that length, with overlapping ranges. The stress test cycled the same twelve logs. It gives no universal break-even point or distributed speedup. See [Appendix L](paper.pdf#page=38) and the [reproduction protocol](#reproduce-the-window-and-scoring-results).
+**Which path should I use?** In our single-thread CPU benchmark on one frame and eight new layouts, starting without tables, decoding once by binary search took **0.30 ms** versus **6.57 ms** to build eight score tables and score by rank. A reusable 2.54 MB ID dictionary brought the eight-layout median to **0.061 ms** after its own setup. In a fixed-layout stress test with 768 frame scans, the median per-frame time for dense lookup was **32.46 µs** versus **33.51 µs** with the prepared ID dictionary. Dense was faster in eight of nine rounds at that length, with overlapping ranges. The stress test cycled the same twelve logs. It gives no universal break-even point or distributed speedup. See [Appendix L](paper.pdf#page=33) and the [reproduction protocol](#reproduce-the-window-and-scoring-results).
 
 For the original Python path, the prepared table scored a compressed frame in 1.43 ms versus 4.34 ms for unpacking and scoring. Building that table took 80.67 ms. If the same log will be tried under many new layouts, retaining the decoded IDs avoids repeated setup. In-memory 128-token reads took 243 µs with `tight128`, 246 µs with `joint128` and 275 µs with `pair20`. The first two full-frame decoders took 3.95 and 4.02 ms against 16.58 ms for the original whole-frame integer. All are single-machine observations.
 
@@ -79,7 +81,7 @@ The first and third commands use the standard library. The middle command also n
 
 Keeping the sets of four IDs can cost **less** than keeping a dense pair table. The catch is token order. If the planner will choose a layout from the first 128 tokens, a single histogram of the entire log loses the very information it will need.
 
-[Appendix J](paper.pdf#page=34) applies classical [enumerative coding](https://doi.org/10.1109/TIT.1973.1054929), [colex ranking](https://page.math.tu-berlin.de/~felsner/SemWS17-18/Ruskey-Comb-Gen.pdf#page=87) and [Elias–Fano](https://arxiv.org/abs/1206.4300) to this decision. These are payloads for one layer with 2,048 tokens, each selecting four distinct experts out of 64. None of the six formats keeps scores or the order of IDs **within** a token.
+[Appendix J](paper.pdf#page=28) applies classical [enumerative coding](https://doi.org/10.1109/TIT.1973.1054929), [colex ranking](https://page.math.tu-berlin.de/~felsner/SemWS17-18/Ruskey-Comb-Gen.pdf#page=87) and [Elias–Fano](https://arxiv.org/abs/1206.4300) to this decision. These are payloads for one layer with 2,048 tokens, each selecting four distinct experts out of 64. None of the six formats keeps scores or the order of IDs **within** a token.
 
 | What you can replay | Encoding in [route_codec.py](route_codec.py) | Bytes |
 | --- | --- | ---: |
@@ -117,7 +119,7 @@ The first command uses only the standard library. It checks boundary cases and t
 
 ## Triple counts and the v1.4.0 results
 
-* [Appendices H and I](paper.pdf#page=29) cover the triple game and offline comparisons. Use [triples.py](triples.py) with `python -B triples.py` for a self-contained example and exact check. The four possible 16-request logs have identical triple counts. Every deterministic layout can be forced to spend at least 32 visits against 28.
+* [Appendices H and I](paper.pdf#page=25) cover the triple game and offline comparisons. Use [triples.py](triples.py) with `python -B triples.py` for a self-contained example and exact check. The four possible 16-request logs have identical triple counts. Every deterministic layout can be forced to spend at least 32 visits against 28.
 * For your own sixteen-expert instance use `python -B triples.py input.json`. Supply a JSON object with a `triples` array of rows `[i,j,k,count]` with IDs in increasing order from 0 to 15. Include each positive count once. Omitted triples count as zero. Each token adds four such counts. The program assumes a realizable log, checks elementary constraints, reconstructs the pairs and globally minimizes the proxy by block dynamic programming. It returns the assignment in ID order and exact fractions in visits per token.
 * The score is four minus same-device pairs plus three quarters of same-device triples. Only a three-plus-one split undercounts, by one quarter. With a certified additive score error the regret guarantee grows by that error. On a shortlist the comparator is restricted to the same shortlist. Arbitrary local search has no global quarter-visit guarantee from this argument.
 * [rowstride's follow-up](https://rstation.ai/r/sparse_moe/posts/3) tested a unit triple coefficient. Here the three-quarter rule **lost** 5,098 visits relative to pair ranking over eight pair-generated candidates, yet **saved** 2,118 visits when allowed one swap from the pair winner. The denominator is 1,699,820 visits over 12 evaluations of 65,536 later tokens. A third comparison saved 943 visits using candidates partly generated from full logs. Removing the full-log refinement changed that saving to 3,072 extra visits. No result measures cross-device speed. For 64 experts a dense 32-bit triple table costs 166,656 bytes versus 8,192 bytes for the entire 2,048-token calibration trace in four one-byte IDs per token.
@@ -195,11 +197,15 @@ python -B check.py lean
 
 The check uses one worker. See [FORMAL.md](FORMAL.md) for individual hypotheses and gaps. In particular the elementary one-visit upper bound and the 16-expert two-half adverse direction have passing Lean proofs. The 32-expert enumeration and parts of the improved upper bounds are outside Lean.
 
-To rebuild the PDF use Python package typst 0.15.2 (embedded compiler 0.15.1).
+The [34-page paper](paper.pdf) is built from [paper.tex](paper.tex). Use Python 3.11+ and Tectonic 0.17.0 for this optional step. The first build fetches the official style by pinned revision and verifies its SHA-256. See [BUILD.md](BUILD.md) for manual setup and offline builds.
 
 ```sh
-python -B -c "import typst; typst.compile('paper.typ',output='rebuilt.pdf',ignore_system_fonts=True)"
+python -m pip install -r requirements.txt
+python -B build.py --fetch-style --output rebuilt.pdf
+python -B check_pdf.py rebuilt.pdf
 ```
+
+The [archived Typst file](paper.typ) reproduces the [v1.6.0 edition](https://github.com/Myles-Li/moe-placement-regret/releases/tag/v1.6.0) with the instructions in that release.
 
 ## Optional public data replay
 
@@ -265,8 +271,9 @@ python -B timing_summary.py new_native.csv new_python.csv
 
 ## Attribution and licenses
 
-Suggested attribution is *MoE Placement Regret, [v1.6.0](https://github.com/Myles-Li/moe-placement-regret/releases/tag/v1.6.0), Minimax Regret in Top-4 Expert Placement from Pairwise Co-Activation*, with the linked version URL. Preserve existing credits and notices and identify modifications. The paper gives prior work and the AI assistance disclosure. The fresh four-device results are derived from rowstride's public data, credited above. This package does not redistribute the input archive.
+Suggested attribution is *MoE Placement Regret, [v1.6.1](https://github.com/Myles-Li/moe-placement-regret/releases/tag/v1.6.1), Minimax Regret in Top-4 Expert Placement from Pairwise Co-Activation*, with the linked version URL. Preserve existing credits and notices and identify modifications. The paper gives prior work and the AI assistance disclosure. The fresh four-device results are derived from rowstride's public data, credited above. This package does not redistribute the input archive.
 
-* Original Python files, cover.cpp, efscore.cpp, Lean sources, build settings and executable snippets are covered by the [MIT license](LICENSE-MIT). Retain its copyright and permission notices with substantial copies.
+* Original project Python files (except the preprint helpers below), cover.cpp, efscore.cpp, Lean sources, build settings and executable snippets are covered by the [MIT license](LICENSE-MIT). Retain its copyright and permission notices with substantial copies.
 * Original paper text, source, PDF, tables, README and FORMAL.md are covered by [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The same grant applies to any rights held by the contributors in the selection and presentation of the original witness, upper-bound certificate and numerical files. No claim is made to ownership of mathematical facts, checksums or third-party material.
-* External references, routes, software, and fonts retain their own terms. Embedded subsets of Libertinus Serif and New Computer Modern Math retain the SIL Open Font License and GUST Font License respectively. See the [Typst assets notices](https://github.com/typst/typst-assets/blob/main/NOTICE). Python, NumPy, Lean, Mathlib and Typst are separate dependencies. No third-party licenses are replaced by these grants.
+* The preprint helpers `build.py` and `check_pdf.py` retain the separate [MIT notice](STYLE-LICENSE) of the AI4Math manuscript style contributors. The [official JMLR style](https://github.com/JmlrOrg/jmlr-style-file/blob/f413f638b407af76074813f8f88a82a7a5a81e9d/jmlr2e.sty) is obtained separately. Its use implies no journal submission, acceptance or endorsement.
+* The original prose in [BUILD.md](BUILD.md) is also under CC BY 4.0. External references, routes, software and embedded font subsets (Latin Modern, Computer Modern and AMS fonts) retain their own terms. No third-party licenses are replaced by these grants.

@@ -1,5 +1,5 @@
 name = "moe_placement_regret"
-version = "1.6.0"
+version = "1.6.1"
 
 [[require]]
 name = "mathlib"

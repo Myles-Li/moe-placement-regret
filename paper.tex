@@ -1,0 +1,970 @@
+% AI4Math preprint starter, edition 2.0. Use the unmodified JMLR style.
+\documentclass[twoside,11pt]{article}
+\usepackage[preprint]{jmlr2e}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\hypersetup{pdftitle={Minimax Regret in Top-4 Expert Placement from Pairwise Co-Activation},pdfauthor={}}
+\ShortHeadings{Minimax Regret in Top-4 Expert Placement}{}
+\firstpageno{1}
+\setcitestyle{authoryear,round}
+\renewcommand{\bibsection}{}
+\setlength{\bibsep}{4pt}
+\setlength{\emergencystretch}{1.6em}
+\clubpenalty=10000
+\widowpenalty=10000
+\displaywidowpenalty=10000
+\raggedbottom
+
+\begin{document}
+\title{Minimax Regret in Top-4 Expert Placement\\from Pairwise Co-Activation}
+\author{}
+\maketitle
+\thispagestyle{plain}
+
+\begin{abstract}
+A dispatcher can send one copy of a token to each device that holds a selected expert. Suppose a planner keeps exact counts of every pair of experts selected together but discards the four-expert lists. How much can any deterministic planner lose, even with unlimited computation? With four devices of equal capacity and no replication, we bound the worst additive loss against a full-information optimum between $19/24$ and $1-10^{-6}$ destinations per token. The lower bound uses one table on 32 experts and an exact finite covering certificate. On 16 experts a weighted table has value exactly $264/365$, and an explicit rule guarantees $9/10$ on every table. Its worst case is attained on a table of value $3/5$. Our lower-bound tables have equal expert loads. On the 32-expert table and a simpler 16-expert table of value $2/3$, every maximizer of within-device pair weight can lose a full destination, and a different deterministic rule does better. We also solve the randomized games on these two tables. With labelled triple counts, minimizing a different score guarantees a loss of at most $1/4$. On a separate sixteen-expert example each layout can incur at least 32 visits against 28 over sixteen requests. We combine a classical union bound with a four-device extension of an existing parity example. A four-device replay on public pretraining routes finds small, mixed changes on held-out tokens. The construction measures information loss and gives no timing guarantee.
+\end{abstract}
+\begin{keywords}
+mixture of experts, expert placement, minimax regret, hypergraph partitioning, co-activation, routing replay
+\end{keywords}
+
+\section{The placement decision}\label{sec:1}
+
+If four experts are spread across four devices, each selected token touches four destinations. If two experts share a device, a single send can serve both. A planner may therefore try to put frequently paired experts together. The difficulty is that the six pairs in a group of four can save at most three visits.
+
+A simple example uses the 20 lines of the affine plane of order four. Each of its 16 points occurs five times and each pair occurs once. Placing the points by parallel lines gives 68 visits. A partition into four arcs gives 56. Any proposed balanced partition can be made the first one by renaming points without changing the pair table. Section~\ref{sec:3} derives both costs. The harder question is whether one should expect the most symmetric table to be the hardest.
+
+\textbf{Main finding.} Nonuniform pair counts can be more damaging. For one table on 32 experts, every fixed placement has a compatible routing law under which it costs at least $67/24$ visits and the best placement costs exactly $2$. The law may depend on the placement. No single law could defeat all placements.
+
+This changes the choice facing a team with a hard tolerance. A pair-only deterministic planner cannot promise a gap of three quarters of a visit for all workloads. Teams with a typical-case goal should measure how often the missing information changes a decision. In our replay, even ranking candidates on the complete calibration log sometimes hurt on later tokens. Appendix~\ref{app:H} asks how much the worst case improves with triples. Appendix~\ref{app:I} tests candidate sets. Appendices J--L compare storage, independent reads and the cost of replay.
+
+\section{Model and guarantees}\label{sec:2}
+
+Let $E$ be a labelled set of $4b$ experts for integer $b\ge 1$. A layout assigns each expert to one of four devices, exactly $b$ to each. Write $\mathcal{L}$ for these assignments. A route $S$ is an unordered four-subset drawn from an arbitrary law $P$, unchanged by placement. A finite log induces its empirical law. Device labels have no cost, and local service counts. With $n_{j}$ selected experts on device $j$, define
+\[
+  v_{L}(S)=\sum _{j} \mathbf{1} [n_{j} > 0], \quad c_{L}(S)=\sum _{j} \binom{n_{j}}{2}, \quad V(P,L)=\mathbb{E}_{P} v_{L}.
+\]
+The observation is $M_{i j}=\Pr _{P}(i,j \in S)$ for distinct experts. The row sum divided by three gives the individual activation rate. The expected collision count $C_{L}=\mathbb{E}_{P} c_{L}$ equals the sum of $M_{i j}$ over unordered co-located pairs. Write $C^{\star} = \max _{L} C_{L}$ and $O(P)=\min _{B} V(P,B)$. All layout extrema use $\mathcal{L}$.
+
+For a realizable $M$ let $\mathcal{P}(M)$ be its set of laws. Define
+\[
+  r(M)=\min _{L} \max _{P \in \mathcal{P}(M)} (V(P,L)-O(P)), \quad R_{b}=\sup _{M} r(M), \quad R=\sup _{b} R_{b}.
+\]
+A choice for each table defines a deterministic rule. No log order, seeds correlated with the routes, or later changes to the placement are available. For $r_{\mathrm{mix}}(M)$ replace the outer minimum by a minimum over distributions on layouts and average $V$ over an independent draw after the adversary has fixed $P$.
+
+\begin{theorem}\label{thm:1}
+$19/24 \le R \le 1-10^{-6}$ and $264/365 \le R_{4} \le 9/10$. Appendices D and E prove the 16-expert bounds. Two other examples illustrate the effect of randomization. The pair column gives the worst loss of every layout maximizing $C_{L}$ on that table.
+\end{theorem}
+
+\begin{center}
+\small\setlength{\tabcolsep}{10pt}\renewcommand{\arraystretch}{1.12}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+Table & Capacity & Deterministic & Mixed & Pair \\
+\midrule
+Two halves & 4 & $2/3$ & $1/2$ & 1 \\
+Four pools & 8 & $[19/24,8/9]$ & $29/64$ & 1 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The lower endpoints are finite guarantees. The exact values of $R$ and $R_{4}$ and finite attainment of $R$ are open. At fixed $b$, the supremum is attained. Introduce one law $P_{L}$ per output and a common table, impose the marginal equalities, and maximize $\min _{L} (V(P_{L},L)-O(P_{L}))$ over this compact set. The objective is continuous and each law can be chosen separately at fixed table.
+
+\textbf{Exact decision procedure.} For each ordered pair $L,B$, maximize $\sum _{S} p_{S} (v_{L}(S)-v_{B}(S))$ over nonnegative weights with the given pair sums. These automatically sum to one. Take the maximum over $B$, then the minimum over $L$. This finite procedure is expensive. For a fixed pair, any signed pair prices whose sum on every route dominates the cost difference give an upper certificate by taking expectations.
+
+\section{What a pair score guarantees}\label{sec:3}
+
+\begin{center}
+\small\setlength{\tabcolsep}{12pt}\renewcommand{\arraystretch}{1.12}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+Occupancy & $v$ & $c$ & $2v+c$ & $v+c-4$ \\
+\midrule
+4 & 1 & 6 & 8 & 3 \\
+3 + 1 & 2 & 3 & 7 & 1 \\
+2 + 2 & 2 & 2 & 6 & 0 \\
+2 + 1 + 1 & 3 & 1 & 7 & 0 \\
+1 + 1 + 1 + 1 & 4 & 0 & 8 & 0 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The last column counts redundant pairs, as in rowstride~\citeyearpar{r4}. A device with $n$ hits contributes $\binom{n}{3}-\binom{n}{4}$ to it. The table gives
+\[
+  \max (4-C_{L}, 3-C_{L}/2, (10-C_{L})/4) \le V(P,L) \le 4-C_{L}/2.
+\]
+Every layout with $C_{L}=C^{\star}$ thus has loss at most $\min (C^{\star}/2,1,(6-C^{\star})/4)$. If a solver certifies $C^{\star} - C_{L} \le \delta$, the same comparison gives at most $1+\delta /2$. For $b\le 2$ the exact cost is $4-C_{L}$, so the minimax loss is zero. At $b=3$ no quadruple fits on one device. Then $v\le 4-2c/3$, so maximizing the pair score gives loss at most $\min (C^{\star}/3,1-C^{\star}/6)\le 2/3$. Another useful upper bound pairs the four devices into two halves. Each half costs at most one plus the product of its two occupancies. Hence
+\[
+  V(P,L)\le 2+W_{1 2}+W_{3 4},
+\]
+where $W_{i j}$ is the sum of pair weights between devices. Any matching may be used.
+
+\subsection{Uniform tables and relabelling}\label{sec:3.1}
+
+If all entries coincide, $C_{L}=6(b-1)/(4b-1)$ for every layout. Its regret is at most $3(b-1)/(4b-1)<3/4$. On the affine plane take lines $x=t$ and $y=a x+t$ over $\mathbb{F}_{4}$. The vertical partition gives four single-device routes and sixteen four-device routes. The values $y+x^{2}$ give four balanced classes. A nonzero slope gives a two-to-one map since $x^{2}+a x$ is additive with kernel $\{0,a\}$, while slope zero and vertical lines hit all four values. The costs attain both bounds.
+
+For $b=4m$, put $m$ experts in each cell of a four-by-four grid. Rows have occupancy type 4 or 1111 and columns have type 22 or 1111. In lexicographic order of these two lists give the four combinations weights
+\[
+  3(m-1), \quad m+2, \quad 9m, \quad 3m
+\]
+out of $16m-1$. Select uniformly within each positive-weight class. The pair counts by same cell, row only, column only and neither are proportional to $m-1,3m,3m,9m$ by counting the six pairs. Symmetry within each category makes the table uniform. Rows attain the upper cost, columns the lower. A permutation can align rows with any fixed output because all blocks have equal size. The table stays fixed. This proves equality for these capacities and a uniform-table supremum of $3/4$, never attained at finite size.
+
+\section{Two halves and sixteen experts}\label{sec:4}
+
+Use two halves $h=0,1$. Each contains a two-by-two array of cells with two experts per cell. In units of $1/24$, a pair has weight 1 across halves, 0 across diagonally opposite cells in one half, and 2 otherwise. Each expert occurs with probability $1/4$. A device can carry at most 12 units of internal weight, attained only by a full row or column. Indeed a clique of positive edges within a half uses at most two adjacent cells. Thus $C^{\star}=2$ and $O(P)\ge 2$. Any optimizer of the pair score chooses one of the two directions independently in each half.
+
+\textbf{Four compatible logs.} Independently transpose the arrays or leave them unchanged. In these coordinates write an expert as $(h,i,j,k)$ with row, column and within-cell bit. Include each full row twice. For each bit quadruple $(j,l,s,t)$ include the route
+\[
+  (0,0,j,s), \quad (0,1,j,s \oplus l), \quad (1,0,l,t), \quad (1,1,l,t \oplus j),
+\]
+where $\oplus$ is exclusive or. There are 24 tokens. Each cross-half pair occurs once because its columns determine $j,l$ and its endpoint bits determine $s,t$. Each pair in a row occurs twice. Each pair spanning rows in one column occurs twice because its bit difference determines the other column. These cases exhaust all positive entries. Placing by columns gives exactly 48 visits. Placing by rows gives 72. The direction can be chosen to make any pair maximizer the rows.
+
+\textbf{Why every output loses at least 16 visits.} For each half containing a full axis block of the proposed layout, make that block a row. Two disjoint axis blocks in the same half are parallel. Other halves may be oriented freely. Every device now receives at least 16 visits. To see this, let $w$ be its internal pair weight in integer units. Its cost is at least $24-w$ by the last column on page~\pageref{sec:3}. The only cases needing more care have $w>8$.
+
+\begin{itemize}
+\item A two-and-two split between halves has $w\le 8$. A three-and-one split exceeds 8 only for a triple in a row or column. A row triple occurs together twice. A column triple contains a full cell and one other expert. When that other expert co-occurs with the fourth, cross-half expert, the full cell supplies a third hit. Either way at least one redundant pair covers the deficit of one.
+\item Four experts in one half have $w=12-2d$ with $d$ forbidden pairs. For $d=0$ this is a row with 18 visits. For $d=1$ the cell counts are $2,1,1,0$, with the two singletons opposite. The row through the double cell supplies a triple twice.
+\end{itemize}
+
+For the reverse bound, within each half use the bit $k$ to split its eight experts into two devices. No compatible route has three experts on such a device, since any three distinct cells contain opposite cells. This gives $C_{L}=4/3$ and $V=8/3$ for every law. Hence the table value is exactly $2/3$.
+
+\clearpage
+\section{Four pools and thirty-two experts}\label{sec:5}
+
+Write each expert as $(i,a,s)$ with pool $i \in \{0,1,2,3\}$, index $a \in \{0,1,2,3\}$ and bit $s$. The two experts with the same pool and index are twins. In units of $1/72$ set the pair weights as follows.
+
+\begin{center}
+\small\setlength{\tabcolsep}{13pt}\renewcommand{\arraystretch}{1.12}
+\begin{tabular}{@{}lcc@{}}
+\toprule
+Pair category & Number & Weight \\
+\midrule
+Twins & 16 & 3 \\
+Other pair in one pool & 96 & 0 \\
+Different pools & 384 & 1 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Every expert has frequency $1/8$. If $n_{i j}$ counts experts from pool $i$ on device $j$, its device's cross-pool pair count is $(64-\sum _{i} n_{i j}^{2})/2\le 24$. Thus $72 C_{L}\le 3 \cdot 16+4 \cdot 24=144$. Equality requires keeping every twin together and assigning exactly one twin from each pool to each device. These conditions suffice, so $O(P)\ge 2$.
+
+\subsection{A family of integral adversaries}\label{sec:5.1}
+
+Independently number the twins within each pool. Identify indices with two-bit words and use bitwise exclusive or $\oplus$. Choose either parity class of permutations of four indices. Construct a 144-token log.
+
+\begin{enumerate}
+\item For every unordered pair of pools and every common index, take the two complete twins at this index twice. This gives 48 tokens.
+\item For each of the twelve permutations $\pi$ in the class, take one expert of index $\pi (i)$ in each pool $i$. Use all eight endpoint vectors with a prescribed parity on a subset of three or four positions. Both subset and parity can be chosen separately for each $\pi$.
+\end{enumerate}
+
+Each twin occurs six times as a pair. A cross-pool pair with equal indices occurs twice in the first part. For unequal indices there is exactly one completing permutation of the prescribed parity, since the two remaining images can be exchanged. Exactly two bit vectors give the requested endpoints. This proves compatibility for every choice.
+
+Choose a permutation $\sigma$ of the opposite parity and put twin $(i,a)$ on device $a \oplus \sigma (i)$. The first part always hits two devices. In the second, $\pi \circ \sigma ^{-1}$ is odd. On four points it is a transposition or a four-cycle. For a transposition the differences with the identity are two zeros and two equal nonzeros. Along a four-cycle, opposite edges have equal differences since the four words sum to zero under exclusive or. Adjacent differences are distinct. Hence all routes have type 22 and the oracle costs 2.
+
+Every pair maximizer can be numbered to assign each twin to its index. It then sees one device on the first part and four on the second, averaging 3. This proves sharpness of the pair rule even when ties can be resolved with the entire table.
+
+\section{The finite covering certificate}\label{sec:6}
+
+A deterministic planner may sacrifice collisions. We have to attack those outputs too. We describe the finite calculation precisely so that both coverage and feasibility can be checked without an optimizer.
+
+\begin{proposition}\label{thm:2}
+For every balanced assignment of the 32 experts there is a law with the table of Section~\ref{sec:5}, a two-visit comparator and mean cost at least $67/24$ on the assignment.
+\end{proposition}
+
+\textbf{Reduction.} Encode devices as four colors. Order the two colors on a twin, then sort the four twins in each pool. This gives $\binom{10+4-1}{4}=715$ possible pool descriptions. Each has a histogram with four entries summing to eight. Take four histograms in sorted order whose column sums are eight, determining the last from the first three. Keep only the lexicographically least sorted histogram matrix under simultaneous color permutations. For each histogram choose any corresponding pool description, sorting descriptions within equal histograms. These operations preserve both the table and the costs under transport. Every assignment has a representative. Residual symmetries may give duplicates.
+
+\textbf{First pass.} For each retained description, try the Section~\ref{sec:5} logs. Fix the first pool numbering and vary the other three over all permutations. For each parity class sum the costs of the double-twin routes, then, independently for each permutation in that class, the largest of ten eight-route costs. An integer total of 402 suffices since $402/144=67/24$. Fixing a numbering cannot invalidate a witness. Failure here simply sends a description to the second pass.
+
+\textbf{Second pass.} Identify the remaining descriptions under all color permutations and re-sorting. For each resulting class the compressed file supplies a layout and positive integer route weights. A row in this file stands for its average over independent swaps of the endpoints of each twin having equal output colors. Such swaps preserve the claimed cost and the comparator $B(i,a,s)=a$. Each route touches exactly two comparator devices. The verifier counts endpoint pairs over their orbits with denominator at most four, checks all 496 marginals and compares the cost to $67/24$ by integer multiplication. Linear programs suggested the witnesses. Their stopping tolerances play no role in verification.
+
+\begin{center}
+\small\setlength{\tabcolsep}{10pt}\renewcommand{\arraystretch}{1.12}
+\begin{tabular}{@{}lc@{}}
+\toprule
+Check & Count \\
+\midrule
+Labelled assignments recovered with multiplicities & 99,561,092,450,391,000 \\
+Descriptions tested & 1,617,398 \\
+Sent to the second pass & 4,635 \\
+Classes with checked rational witnesses & 3,118 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The first count equals $32!/(8!)^{4}$. For this check expand the histogram orbit, pool order, twin orders and endpoint orders with their exact multiplicities. Every remaining class is removed exactly once by a witness. This proves Proposition~\ref{thm:2} by finite exhaustion. The verifier consists of \emph{cover.cpp} and \emph{verify.py}. Only the latter reads the exceptional witnesses.
+
+\section{A robust alternative and randomization}\label{sec:7}
+
+For the 32-expert table, combine pools 0 and 1 in one half and pools 2 and 3 in the other. In each half place two intact twins per pool on each of two devices. The between-device pair weight in each half is $(4 \cdot 4 + 4 \cdot 4)/72=4/9$. The matching bound gives $V\le 2+8/9$. The planner can read off pools and twins from the zero and heavy edges. This proves the deterministic upper endpoint for that table. Appendix~\ref{app:C} proves the uniform strict upper bound. Appendices D and E complete Theorem~\ref{thm:1}.
+
+\textbf{Ties and loads.} Mix every adverse law for a given table with the same auxiliary law of mass $\epsilon >0$. Give positive mass to every four-subset inside a block of one specified pair maximizer and no mass elsewhere. The unique new pair maximizer up to device names is this specified layout, because its blocks are connected by positive auxiliary edges internally. Its worst loss is at least $1-4\epsilon$ by comparison with its former adversarial comparator. The deterministic lower bounds $r_{0}$ persist as $(1-\epsilon ) r_{0} - 3 \epsilon$ using the appropriate old comparator for each output. Uniform auxiliary weights preserve equal loads. Unequal block masses give unequal frequencies. Exact uniqueness cannot attain a loss of one for the maximizing rule, since equality requires a different maximizer. Its supremum is one.
+
+\textbf{A general mixed bound.} A uniform balanced layout costs $u_{b}=4(1-\binom{3b}{4}/\binom{4b}{4})$ in expectation for every route. Choose between this lottery and a pair maximizer using the two loss bounds $u_{b}-(10-C^{\star})/4$ and $(6-C^{\star})/4$. Their minimum is at most their average $(u_{b}-1)/2$. The miss probability increases with $b$ by its four-factor product formula. Thus for all $b\ge 4$ the mixed loss is at most $87/91$, using $u_{4}=265/91$. The deterministic bounds on page~\pageref{sec:3} cover smaller sizes.
+
+\subsection{The 16-expert mixed game}\label{sec:7.1}
+
+Choose the row or column direction by a fair coin in each half independently. Let $a,b$ be the probabilities of a route contained in one half or split three to one. Counting within-half pairs gives $4a+b=4/3$. A contained route must fill adjacent cells. A triple must also lie on an axis. Averaging the redundant pairs yields mean cost $2+3a/2+b/2$. If an optimal layout is axial its cost is at least $2+b/2$ by the local bound on $2v+c$ for three-to-one splits. Otherwise at least two device blocks are nonaxial. Each loses at least two integer pair units from 12. The oracle then costs at least $2+1/6$. Both cases give regret at most $1/2$. Conversely, choose uniformly among the four logs in Section~\ref{sec:4}. Any fixed device receives at least 16 visits on average unless it is axial, when it averages 15. Thus the mean cost is at least $60/24$ against 2. Averaging over the planner's draw proves equality.
+
+\subsection{The 32-expert mixed game}\label{sec:7.2}
+
+Choose an independent uniform bijection from each pool's twins to the four devices. The only possible pool occupancy types are 22, 211 and 1111. They yield two, three or four independent uniform destinations before deduplication, with means $7/4,37/16,175/64$. Their respective twin counts are $2,1,0$, with overall mean $2/3$. The largest mean cost over these mixtures is $157/64$, obtained at probabilities $0,2/3,1/3$. This gives loss at most $29/64$.
+
+\section{Why the mixed bound is tight}\label{sec:8}
+
+Choose the same random bijections, now for a hidden comparator. With probability $2/3$ use type 211 and otherwise type 1111. Given the type, draw uniformly from routes that have comparator occupancy 22. Both sets are nonempty. For each fixed comparator the symmetry group permutes pools, device names and twin endpoints. It acts transitively on twins and separately on cross-pool pairs with equal and with distinct comparator devices. Expected twin count is $2/3$. Of the remaining $16/3$ pairs in expectation, $2-2/3=4/3$ share a comparator device, exactly the fraction $1/4$ among cross-pool pairs. This proves the prescribed table for each hidden comparator. Each law has optimum 2.
+
+After averaging over comparators, routes are uniform within each pool type by independent permutations of twins. For any fixed output device write $u_{i}=1-n_{i}/8$, where $n_{i}$ of its experts belong to pool $i$. A single draw in pool $i$ misses with probability $u_{i}$, a whole twin misses with probability at most $u_{i}$, and draws in distinct used pools are independent conditional on the occupancy pattern. As $\sum _{i} u_{i}=3$, the miss probability is at most
+\[
+  \frac{2}{3}\cdot\frac{\sum_{i<j<k}u_i u_j u_k}{4}+\frac{1}{3}\prod_i u_i\le\frac{2}{3}(3/4)^3+\frac{1}{3}(3/4)^4=\frac{99}{256}.
+\]
+The inequality follows by averaging pairs of variables at fixed sum, or by Maclaurin's inequalities. The expected cost across four devices is at least $157/64$. This holds after averaging over any planner's independent random choice, so some fixed law witnesses the lower bound. Together with Section~\ref{sec:7} this proves $r_{\mathrm{mix}}=29/64$.
+
+\subsection{Adding a sample to the table}\label{sec:8.1}
+
+For a pool of $K$ layouts fixed using only $M$, use $m$ independent full routes from the same law to estimate $V(P,L)$ by
+\[
+  \widehat{V}_{L}=\frac{1}{m} \sum _{t=1}^{m} (v_{L}(S_{t})+c_{L}(S_{t})/2)-C_{L}/2.
+\]
+The correction has mean zero. By Section~\ref{sec:3} the sampled summand is between 3 and 4. Hoeffding's inequality~\citep{r12} and a union bound give simultaneous error at most $\sqrt{\ln(2K/\eta)/(2m)}$ with probability at least $1-\eta$. Minimizing the estimate loses at most twice this quantity against the best candidate. The direct visit bound is three times as large. This is a range guarantee, with no uniform variance or downstream performance claim. For an empirical table, resampling the log with replacement implements the premise. New traffic can drift. Selecting layouts on the same sample requires controlling the larger search space.
+
+Storing 16-bit route masks for 16 experts uses 40 bytes for the 20-token example, compared with 480 bytes for 120 dense 32-bit pair counters. A dense four-set histogram takes 7,280 bytes. With 64 experts, four byte-sized IDs per token use 8,192 bytes for 2,048 tokens versus 8,064 bytes for the pair table. These raw sizes exclude indexing, compression and metadata. Counting pairs also requires six updates per token.
+
+\section{A four-device replay on public routes}\label{sec:9}
+
+We use the last-layer expert IDs in the public supplement to rowstride~\citeyearpar{r4}. Each of three top-4 runs has four calibration draws of 2,048 routes and a common later set of 65,536 tokens from 32 packed rows. We fit new four-device layouts with 16 of 64 experts per device. The original study used eight devices and a workload ceiling. Our experiment imposes only equal slot counts. It measures logical visits. We use neither model weights nor the original study's fitted mappings.
+
+Greedy fills devices in order, seeding by largest degree and then adding the expert of largest total raw affinity to the open group. Pair search takes the steepest strictly improving pair swap from eight starts (greedy, contiguous and six seeded random assignments) and chooses the largest final pair score. Replay selects among the same eight endpoints by visits on the indicated calibration prefix. Refinement starts at the pair winner and allows any strictly visit-improving best swap on all 2,048 routes. Ties use the first candidate in the code's order.
+
+\begin{center}
+\small\setlength{\tabcolsep}{9pt}\renewcommand{\arraystretch}{1.12}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+Method & Fit visits & Later visits & Peak / mean & Moved \\
+\midrule
+Contiguous & 2.77478 & 2.77737 & 1.0880 & 40.92 \\
+Greedy & 2.19629 & 2.22834 & 1.1729 & 21.25 \\
+Pair search & 2.13497 & 2.16143 & 1.1510 & 0 \\
+Replay 128 & 2.14726 & 2.18036 & 1.1353 & 17.75 \\
+Replay 512 & 2.14168 & 2.17522 & 1.1355 & 15.67 \\
+Replay 2,048 & 2.13375 & 2.16615 & 1.1549 & 5.25 \\
+Refinement & 2.13094 & 2.15925 & 1.1503 & 2.42 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+All entries average the 12 fits. Fit visits use the entire calibration log. Peak counts later expert calls on the busiest device relative to equal load. Moved counts experts differing from the pair winner after an optimal renaming. No arm is a certified global optimizer. Search effort varies between methods.
+
+On later data, replaying all 2,048 routes within the candidate pool tied in eight comparisons and lost in four. Refinement saved 1,713 visits out of 1,699,820 pair-search visits across the repeated evaluations. Six fits improved, four tied and two worsened. The largest deterioration was 515 extra visits on run 44, draw 2. Reusing later tokens across draws precludes interpreting these as independent replications.
+
+\textbf{Separate resampling diagnostic.} In each fit, we draw 256 paired resamples with replacement. At sizes 128 and 512, mean excess calibration visits over the best of the eight endpoints fell from 0.01511 to 0.00706 and from 0.00720 to 0.00277 with the correction of Section~\ref{sec:8}. The corrected choices still cost 0.00971 and 0.00541 more later visits than pair search. This diagnostic was added after inspecting the prefix comparison.
+
+\section{Relation to earlier work and scope}\label{sec:10}
+
+CAP~\citep{r1} uses a co-activation graph, with intersection divided by union, to place experts. PlaceMoE~\citep{r2} uses source-conditioned demands and pair counts to generate candidates, then evaluates complete routes. Expert Coupling~\citep{r5} also uses balanced pair swaps. MoEAtlas~\citeyearpar{r3} gives same-table counterexamples, including a parity shift with eight experts on two nodes. In its Table 19, ranking reversals coexist with identical winners on three candidate pools. Rowstride~\citeyearpar{r4} derives the redundant-pair identity and measures swap disagreements. We use this prior work to motivate the decision problem. The additional step is a common table with a quantitative loss certificate for \textbf{every} output of \textbf{any} deterministic planner, together with distinct mixed values. Candidate ranking errors alone leave open a third layout that works well in every case.
+
+Hypergraph connectivity minus one counts visits beyond the first. Computational hardness for known hypergraphs~\citep{r6} and random graph-projection recovery~\citep{r7} address different inputs or goals. Database partitioning~\citep{r8} also represents transactions by hyperedges. Classical union bounds~\citep{r9,r10} can estimate coverage of one group from intersections. Our lower bounds require compatible simultaneous routes and a feasible global comparator. The finite geometry, moment bounds, symmetry reduction, concentration and linear programming principles used here are standard tools.
+
+\textbf{Scope.} The distinction matters when the implementation actually coalesces sends. With a uniform independent source among the devices, expected remote destinations equal $3V/4$. A correlated source needs separate measurement. A dispatcher that sends once per expert has four assignments regardless of layout. To value a move, measure remote bytes and link contention, peak compute, dispatch and combine overlap, logging overhead and the cost of moving weights over the expected lifetime of the layout. None of our counts measure latency, throughput or answer quality. The DBRX architecture~\citep{r11} motivates the size 16, but the 20 lines and all adversarial laws here are synthetic.
+
+\textbf{Open questions.} The exact $R$ and $R_{4}$ remain open. Appendix~\ref{app:F} treats uneven capacities and Appendix~\ref{app:G} tests fixed layouts. The known general lower bound already exceeds the supremum for constant pair tables. The strict upper bound in Appendix~\ref{app:C} rules out even a sequence of tables approaching a loss of one for optimal decisions. The improvement is quantitative but very small. On the four-pool table the deterministic interval still has width $7/72$. A short proof replacing the exhaustive certificate would help identify which configurations govern the gap.
+
+\textbf{Verification and disclosure.} The companion files include exact finite checks and partial Lean proofs. Lean verifies the one-visit bound, the two-half 16-expert lower bound, the triple-score guarantee and the parity obstruction in separate representations. The coverings in Section~\ref{sec:6} and Appendices D--E and the finite upper certificates use exact code outside Lean. The public routes and earlier conclusions are credited below. AI assistance was used in constructing the examples, writing proofs and software, and preparing the manuscript. The numerical checks are local reproductions, with no independent peer review assumed.
+
+\section{References and verification guide}\label{sec:11}
+
+\begingroup\small\raggedright
+\begin{thebibliography}{17}
+
+\bibitem[Shi et~al.(2026)]{r1} \textbf{[1]} X. Shi, Y. Sun, J. Du, Z. Chen and Y. Lu. \emph{Communication-Aware Placement and Pruning for Efficient Mixture-of-Experts Inference.} arXiv:2607.05116, 2026. Algorithm 1 and equations (2)--(3). \href{https://arxiv.org/abs/2607.05116}{Source}
+
+\bibitem[Tan et~al.(2026)]{r2} \textbf{[2]} Z. Tan et al. \emph{Accelerating MoE Training through Expert Placement and Replica Coordination.} arXiv:2610.14798, 2026. Equations (10)--(11). \href{https://arxiv.org/abs/2610.14798}{Source}
+
+\bibitem[MoEAtlas(2026)]{r3} \textbf{[3]} \emph{MoEAtlas: Orchestrating Communication in MoE Inference via Pre-Routing, Expert Placement, and Migration.} ICLR 2027 submission, OpenReview ZLsVILQZCN. Revision of November 15, 2026, B.1, D.5.4 and Table 19. \href{https://openreview.net/forum?id=ZLsVILQZCN}{Source}
+
+\bibitem[rowstride(2026{\natexlab{a}})]{r4} \textbf{[4]} rowstride. \emph{When co-locating fewer expert pairs reduces dispatch in sparse pretraining.} rStation, sparse\_moe paper 2, version 1, December 4, 2026{\natexlab{a}}. \href{https://rstation.ai/api/v1/papers/sparse_moe_2/versions/1/supplement}{Supplement}. \href{https://rstation.ai/problems/sparse_moe/papers/2}{Source}
+
+\bibitem[Gulhane et~al.(2026)]{r5} \textbf{[5]} R. Gulhane et al. \emph{Expert Coupling in MoE Pretraining: Reducing All-to-All Overhead with Correlated Placement and Token Shuffling.} arXiv:2610.09372, 2026. \href{https://arxiv.org/abs/2610.09372}{Source}
+
+\bibitem[Papp et~al.(2022)]{r6} \textbf{[6]} P. A. Papp et al. \emph{Partitioning Hypergraphs is Hard: Models, Inapproximability, and Applications.} arXiv:2208.08257. \href{https://arxiv.org/abs/2208.08257}{Source}
+
+\bibitem[Bresler et~al.(2025)]{r7} \textbf{[7]} G. Bresler, C. Guo, Y. Polyanskiy and A. Yao. \emph{Partial and Exact Recovery of a Random Hypergraph from its Graph Projection.} COLT, PMLR 291, 534--593, 2025. \href{https://proceedings.mlr.press/v291/bresler25a.html}{Source}
+
+\bibitem[Cao et~al.(2013)]{r8} \textbf{[8]} Y. Cao et al. \emph{Hyper-Graph Based Database Partitioning for Transactional Workloads.} arXiv:1309.1556. \href{https://arxiv.org/abs/1309.1556}{Source}
+
+\bibitem[Kounias and Marin(1976)]{r9} \textbf{[9]} S. Kounias and J. Marin. \emph{Best Linear Bonferroni Bounds.} SIAM Journal on Applied Mathematics, 1976. DOI 10.1137/0130031. \href{https://doi.org/10.1137/0130031}{Source}
+
+\bibitem[Linial and Nisan(1990)]{r10} \textbf{[10]} N. Linial and N. Nisan. \emph{Approximate Inclusion-Exclusion.} STOC, 1990. \href{https://research.ibm.com/publications/approximate-inclusion-exclusion--1}{Source}
+
+\bibitem[Databricks(2024)]{r11} \textbf{[11]} Databricks. \emph{Introducing DBRX: A New State-of-the-Art Open LLM.} 2024. Architecture description. \href{https://www.databricks.com/blog/introducing-dbrx-new-state-art-open-llm}{Source}
+
+\bibitem[Hoeffding(1963)]{r12} \textbf{[12]} W. Hoeffding. \emph{Probability Inequalities for Sums of Bounded Random Variables.} Journal of the American Statistical Association 58, 13--30, 1963. \href{https://doi.org/10.1080/01621459.1963.10500830}{Source}
+
+\bibitem[Hunter(1976)]{r13} \textbf{[13]} D. Hunter. \emph{An Upper Bound for the Probability of a Union.} Journal of Applied Probability 13, 597--603, 1976. \href{https://doi.org/10.2307/3212481}{Source}
+
+\bibitem[Sibuya(1991)]{r14} \textbf{[14]} M. Sibuya. \emph{Bonferroni-type inequalities, Chebyshev-type inequalities for the distributions on $[0,n]$.} Ann. Inst. Statist. Math. 43, 261--285, 1991. Proposition 6.1, equation (6.3). \href{https://www.ism.ac.jp/editsec/aism/pdf/043_2_0261.pdf\#page=19}{Source}
+
+\bibitem[Boros and Lee(2021)]{r15} \textbf{[15]} E. Boros and J. Lee. \emph{Boole's Probability Bounding Problem, Linear Programming Aggregations, and Nonnegative Quadratic Pseudo-Boolean Functions.} arXiv:2110.10672. \href{https://arxiv.org/abs/2110.10672}{Source}
+
+\bibitem[Ghorbani et~al.(2018)]{r16} \textbf{[16]} E. Ghorbani, S. Kamali, G. B. Khosrovshahi and D. S. Krotov. \emph{On the Volumes and Affine Types of Trades.} arXiv:1810.02296. Introduction. \href{https://arxiv.org/abs/1810.02296}{Source}
+
+\bibitem[rowstride(2026{\natexlab{b}})]{r17} \textbf{[17]} rowstride. \emph{How much of a change in expert co-selection can a workload histogram predict?} rStation, post 3, comment on counting triples, December 4, 2026{\natexlab{b}}, 02:59 UTC. \href{https://rstation.ai/r/sparse_moe/posts/3}{Source}
+
+\end{thebibliography}
+\endgroup
+
+\textbf{Verification guide.} The release README gives the order of checks. The exact checks use C++17 and Python 3.10+ without a solver. The optional replay reads reference 4's supplement separately. The Lean scope and dependencies are specified in FORMAL.md.
+
+\clearpage
+\appendix
+
+\section{A strict bound for four slots}\label{app:A}
+
+\begin{proposition}\label{thm:3}
+For sixteen experts, $R_{4} \le 127/128$. This uses the indivisibility of a four-expert block. The constant is not claimed sharp.
+\end{proposition}
+
+Let $\epsilon =1/128$. Suppose every layout for one table can lose more than $1-\epsilon$. By Section~\ref{sec:3},
+\[
+  2-2\epsilon < C^{\star} < 2+4\epsilon , \quad O(P)>2-\epsilon .
+\]
+Start at a pair maximizer $A_{0}$. For $i=0,1,2,3$ take a compatible law $P_{i}$ that defeats $A_{i}$ by more than $1-\epsilon$, and let $A_{i+1}$ be an optimal layout for that law. Put $C_{i}=C_{A_{i}}$. Define the two mean slacks under $P_{i}$ by
+\[
+  d_{i}=8-2V(P_{i},A_{i})-C_{i}, \quad e_{i}=2V(P_{i},A_{i+1})+C_{i+1}-6.
+\]
+They are nonnegative and $\delta _{i}=d_{i}+e_{i}<2\epsilon +C_{i+1}-C_{i}$. Consequently $\sum _{j=0}^{i} \delta _{j}<2(i+1)\epsilon$ and $C_{i} \ge C^{\star}-2i \epsilon$. Except for probability at most $\delta _{i}$, the route is either monochromatic or rainbow in $A_{i}$ and has type 22 in $A_{i+1}$. Here monochromatic means contained in one device, and rainbow means visiting all four. This follows from the integer slacks on page~\pageref{sec:3}.
+
+Let $p_{i}$ be total monochromatic probability in $A_{i}$. Each such route fills its device. The other non-rainbow routes have at most three collisions and total probability at most $d_{i}$, so
+\[
+  6p_{i} \ge C_{i}-3d_{i} > 2-2(i+1)\epsilon -3d_{i}.
+\]
+Call a device block heavy at step $i$ when its individual monochromatic probability exceeds $T_{i}=e_{i}+\sum _{j>i} \delta _{j}$, summing through step 3. Write $k_{i}$ for their number. We have $T_{i}+d_{i}<8\epsilon$, hence $p_{0}>4T_{0}$ and $k_{0}\ge 1$.
+
+\textbf{Growth.} A heavy block splits two and two across the next layout, since its mass exceeds $e_{i}$. Each resulting pair has table weight at least that mass. A pair in one next block occurs under $P_{i+1}$ only in the full block or on an event of probability at most $d_{i+1}$. Thus for $i<3$ both next blocks are heavy, since $T_{i}=e_{i}+d_{i+1}+T_{i+1}$. Counting slots gives $k_{i+1}\ge k_{i}$. At equality those next blocks are full of these pairs. The incidence graph between the two lists of heavy blocks is then simple and two-regular on both sides, so each component is an alternating cycle.
+
+\subsection*{Splitting the cycles}
+
+A rainbow route of type 22 exists, since $p_{i}\le C^{\star}/6$ and $p_{i}+\delta _{i}<1$. At equality of the heavy counts it selects one expert in each heavy current block and none from outside can enter a heavy next block. Hence $k_{i}$ must be even.
+
+\textbf{Two cannot persist.} Suppose $k_{i}=k_{i+1}=2$. Abbreviate $p=p_{i}$, $T=T_{i}$, $d=d_{i}$, $d'=d_{i+1}$. Let $H,N$ be the total monochromatic masses of the two heavy blocks in the current and next laws respectively. The four intersection pairs have total weight at least $2H$. Under the next law they contribute at most $2N+d'$. Indeed, outside the two full blocks a single such pair costs at least one unit of slack. Two disjoint pairs require type 22 and cost two. Let $X$ be the weight between the two current heavy blocks. Each full heavy next block contains four cross pairs, so $4N\le X$. Under the current law rainbow routes contribute one cross pair and the exceptional routes at most four. Thus
+\[
+  4(p-2T)-2d' \le 4N \le X \le 1-p+3d.
+\]
+This gives $5p\le 1+10T+3d$ since $d'\le T$. But $6p>2-6\epsilon -3d$ and $T+d<8\epsilon$ contradict it ($85\epsilon <2/3$). The count must therefore grow whenever it is below four. At some step through step 3, all four blocks are heavy.
+
+\textbf{Constructing the hedge.} At that step the same incidence graph has four vertices per side. Its components contain even numbers of current vertices by the rainbow argument. Pair the current blocks within each component, using adjacent blocks in cyclic order. There are either two components of two or one of four. Each paired half now consists of four cells of size two. In each half label the two cells on each side so that every rainbow route of type 22 uses matching cell labels across the two blocks. For a two-block component both choices use a common next block. In a four-block cycle either the two paired blocks both choose their shared neighbor or both choose their other neighbor. These exhaust the perfect matchings induced by such routes.
+
+Call cross pairs within a half with unequal cell labels forbidden. Their total weight $F$ is at most $4 \delta _{i}$. Only exceptional routes contribute, with at most four such pairs. Split each cell independently and uniformly between the two output devices of its half. For an outcome let $F_{L}$ count the weight of forbidden pairs kept together. Its mean is $F/2$. Expected $C_{L}$ is at least $2p_{i}+r$, where $r\ge 1-p_{i}-d_{i}$ is rainbow mass. Full blocks contribute two pairs each and each rainbow contributes two cross pairs kept with probability one half each.
+
+\subsection*{A simultaneous guarantee}
+
+Fix a split with $C_{L}-3F_{L}/2 \ge 2p_{i}+r-3F/4$ by averaging. The left side is observable from the common table. Each output device has one expert per cell. A triple there includes a forbidden pair, and a full device includes two. Thus the correction $v+c-4$ is bounded by $3/2$ times the number of co-located forbidden pairs on every route. This holds for \textbf{all} compatible laws $Q$, regardless of the law used to find the split. It follows that
+\[
+  V(Q,L) \le 4-2p_{i}-r+3F/4 \le 3-p_{i}+d_{i}+3\delta _{i}.
+\]
+Since $6p_{i}>2-8\epsilon -3d_{i}$, $\delta _{i}<8\epsilon$, and $O(Q)>2-\epsilon$, this loss is strictly less than $1-\epsilon$. This contradicts the assumption on every layout. The argument proves existence for each table. The finite decision procedure in Section~\ref{sec:2} can find a qualifying layout without access to the true law.
+
+\section{Two practical checks}\label{app:B}
+
+\textbf{Counting the cost of the correction.} For a sample of four IDs, the same pass that counts distinct device labels also yields the six pair indicators. The estimator in Section~\ref{sec:8} subtracts a deterministic value for each candidate. There is no need to store the whole route stream if a representative subsample and the correct table are available. At 16 experts, a dense histogram of all four-sets may be simpler. No method relying on a historical table alone controls distribution shift.
+
+\textbf{An observed reversal.} With run 44 and draw 2 indexed from zero, moving from the pair winner to its visit-refined layout reduced calibration visits from 4,349 to 4,343 but increased the held-out count from 142,913 to 143,428. Every candidate in the computation obeyed the same capacity limit. None of the four-device methods constrained the peak of expert calls independently. For example, the contiguous baseline had worse visit counts and a lower average peak-to-mean load ratio than pair search. A team should check both metrics before paying the migration cost.
+
+\textbf{Reproduction boundary.} The finite witnesses are explicit lists or finite choices of weights and labels. All external-data calculations use the same published last-layer routes. The calibration resamples estimate the consequences of discarding information from an existing log. They are not independent model runs. The optional scripts do not execute third-party code from the archive.
+
+\section{A uniform strict upper bound}\label{app:C}
+
+\begin{proposition}\label{thm:4}
+For all capacities, $R\le 1-10^{-6}$. The proof uses exact computation. The size of the improvement is small. The point is that the one-visit bound, sharp for pair-score maximizers, cannot even be approached by the best deterministic decision rule.
+\end{proposition}
+
+Set $\eta =10^{-6}$ throughout this appendix. Capacities up to four are covered by Section~\ref{sec:3} and Appendix~\ref{app:A}. Fix $b\ge 5$. Assume that every output for a single table can lose more than $1-\eta$. As in Appendix~\ref{app:A}, take three steps of the chain, with layouts $A_{0},A,B,A_{3}$ and laws $P_{0},P,P_{2}$. Write $d_{i},e_{i}$ for the same slacks, numbering from zero. We have
+\[
+  2-2\eta < C^{\star} < 2+4\eta , \quad \sum _{i=0}^{j} (d_{i}+e_{i})<2(j+1)\eta \quad (0\le j\le 2).
+\]
+In particular $|C_{A}-2|\le 4\eta$. Every layout has a compatible law costing more than $3-2\eta$, since every oracle costs at least $2-\eta$. Our strategy is to build layouts by crossing two binary cuts of $A$ and $B$. We repair any cardinality imbalance exactly, then average upper certificates. Only the certificates are averaged. A bound on their average gives a single deterministic output with a simultaneous guarantee.
+
+\subsection{Two nearly regular partitions}\label{app:C.1}
+
+Let $X,Y$ be distinct positions drawn in order uniformly within one route. Let $K$ be their joint probability matrix, $\mu$ its marginal vector, and $D$ the diagonal matrix of $\mu$. Thus $K_{x y}=M_{x y}/12$ for $x\ne y$ and the diagonal is zero. Vectors on experts are columns. Use the three sign patterns
+\[
+  (+,+,-,-), \quad (+,-,+,-), \quad (+,-,-,+)
+\]
+on device labels of either partition. Write $f$ for a sign of $A$, $g$ for a sign of $B$, with signs interpreted as $\pm 1$.
+
+For a partition $U=A$ or $B$ let $u_{x}=\Pr (X=x,U(X)=U(Y))$. Under its preceding law, type 22 gives exactly one same-device partner per expert. The other routes have mass at most the preceding $e$. Thus $\left\lVert u-\mu /3\right\rVert _{1}\le 2e/3$. Under the next law all but mass $d$ are monochromatic or rainbow in $U$. For a sign $s$ of $U$ the same-device contribution is $s_{x} u_{x}$. On a rainbow the average of the three other signs is $-s_{x}/3$. The deviation on other cross-device positions is at most $4/3$. Hence
+\[
+  \left\lVert K s - D s / 9\right\rVert _{1} \le (4/3)(2e/3+d) \le 8\eta .
+\]
+This is an unnormalized vector estimate even at zero-load experts. Summing coordinates gives $|\mu ^{T} s|\le 9\eta$.
+
+\subsection{A common budget for nine crossings}\label{app:C.2}
+
+For each of the nine choices define $y=\mu ^{T} (f g)$ and $h=(f g)^{T} K (f g)$, with pointwise multiplication. We claim
+\[
+  \sum h \le 1/9+100\eta , \quad \sum |y| \le 1+1200\eta .
+\]
+Under $P$ call a route good if it is monochromatic or rainbow for $A$ and has type 22 for $B$. The discarded mass $\delta$ is at most $4\eta$. Let $p$ be good monochromatic mass. Then $|p-1/3|\le 5\eta$ since $0\le C_{A}-6p\le 6\delta$. The sum of sign products over the three signs of a partition is 3 on a same-device pair and $-1$ otherwise. Consequently a good monochromatic route contributes 1 to the sum of the nine $h$ values after averaging over positions. A good rainbow contributes $-1/3$, and all other routes contribute at most 9. This proves the first claim.
+
+For the second, let $S_{s}$ denote the average of $s$ on the route. Sampling two positions with replacement gives
+\[
+  \mathbb{E} S_{s} S_{t} = (\mu ^{T}(s t)+3s^{T} K t)/4.
+\]
+Fix $g$. Let $a_{i}$ be the mass of good monochromatic routes on block $i$ of $A$ on which $g$ is constant. Let $t_{i}$ be their signed mass, multiplying by that constant. Put $a=\sum _{i} a_{i}$. On good routes $S_{g}$ is zero or a sign. The sign estimate in C.1 and the discarded mass give
+\[
+  |\sum _{i} f_{i} t_{i}-y/3|\le 10\eta , \quad |\sum _{i} f_{i} a_{i}|\le 13\eta .
+\]
+Indeed the first uses $\mathbb{E} S_{f} S_{g}$, within $6\eta$ of $y/3$. The second uses $\mathbb{E} S_{f g} S_{g}$, within $6\eta$ of $\mu ^{T} f/3$. On a good rainbow the second product vanishes, since either $g$ is constant and $S_{f}=0$, or $S_{g}=0$.
+
+Also $|\sum _{i} t_{i}|\le 14\eta$. To see this, $g^{T} u$ for partition $A$ differs from $\mu ^{T} g/3$ by at most $2e_{0}/3$. Its good-route contribution is exactly the signed total, leaving error at most $\delta$. Inverting the four sign rows including the all-ones row gives $4 \max _{i} a_{i}\le a+39\eta$. A sum of the three sign patterns with arbitrary signs equals, up to overall sign, four times a unit vector minus the all-ones vector. Thus $\sum _{f} |\sum _{i} f_{i} t_{i}|\le 4 \max _{i} a_{i}+14\eta$. It follows that $\sum _{f} |y|\le 3(a+83\eta )$. Across the three $g$ choices the masses $a$ sum to $p$, since exactly one sign is constant on a given pair of distinct device labels. This proves the claimed bound with room to spare.
+
+\subsection{A price for a repaired crossing}\label{app:C.3}
+
+For a crossing, reverse $g$ if needed so that the four cells $++,+-,-+,--$ have cardinalities $b+k,b-k,b-k,b+k$ for $0\le k\le b$. Update $y$ accordingly. Number these types 0 through 3. Independently in each large cell move a uniform $k$-subset to a new type, 4 from 0 and 5 from 3. Assign the six types to devices $(0,1,2,3,1,2)$. This is balanced on every draw.
+
+Use either symmetric price matrix below. The displayed matrices are $5$ times the prices.
+{\small\setlength{\arraycolsep}{3.5pt}
+\[
+  \begin{pmatrix}5 & 15 & 15 & 25 & 15 & 25 \\ 15 & 5 & 35 & 15 & 5 & 25 \\ 15 & 35 & 5 & 15 & 25 & 5 \\ 25 & 15 & 15 & 5 & 25 & 15 \\ 15 & 5 & 25 & 25 & 5 & 15 \\ 25 & 25 & 5 & 15 & 15 & 5\end{pmatrix} \quad \begin{pmatrix}5 & 15 & 15 & 35 & 17 & 17 \\ 15 & 5 & 25 & 15 & 5 & 21 \\ 15 & 25 & 5 & 15 & 21 & 5 \\ 35 & 15 & 15 & 5 & 17 & 17 \\ 17 & 5 & 21 & 17 & 5 & 17 \\ 17 & 21 & 5 & 17 & 17 & 5\end{pmatrix}
+\]}
+On each of the 126 possible four-multisets of types, the mean price over its six pairs is at least its visit count. This direct check is in \emph{strict.py}. Hence for each fixed repair the expectation of its price under $K$ exceeds $3-2\eta$. The assertion is valid even though different outputs may have different adverse laws. The observed pair matrix is common.
+
+Set $z=k/(b+k)$ and $l=z(1-z)/(b+k-1)$. For two experts in the same large cell the probabilities for neither, a specified one, or both moving are respectively $(1-z)^{2}-l$, $z(1-z)+l$, $z^{2}-l$. All other moves on a pair are independent.
+
+Here is the projected four-type matrix used to compute expected prices. Let $H$ be the symmetric sign matrix with rows $(1,f,g,f g)$ evaluated on the four types in order. With $\lambda =1/9$ it is
+\[
+  \frac{1}{16} H \begin{pmatrix}1 & 0 & 0 & y \\ 0 & \lambda & \lambda y & 0 \\ 0 & \lambda y & \lambda & 0 \\ y & 0 & 0 & h\end{pmatrix} H^{T}.
+\]
+Indeed both price matrices are invariant under simultaneous sign reversal and the corresponding exchange of moved types. We can average the true projected pair law with that reversal. In sign coordinates this removes all entries involving an odd total number of signs. The four middle entries shown use C.1 with error at most $8\eta$ each. Inversion bounds the sum of absolute errors in the displayed probability matrix by $32\eta$. The averaged prices are in $[1,7]$, so subtracting the midpoint 4 bounds the error in expected price by $96\eta$. Using $110\eta$ in place of the combined $98\eta$ is conservative.
+
+\subsection{Eliminating large capacities}\label{app:C.4}
+
+Substitute the repair probabilities into the two prices and use C.3. Both inequalities below must hold.
+\[
+  d h \ge a+c y, \quad i h \ge g+j y.
+\]
+In the next formulas $g$ denotes a scalar coefficient. Set $t=1/36-110\eta$. Then
+\[
+  \begin{aligned}
+a &= t+29z^{2}/36-11z/18-11l/18, &\quad c &= 4/9+14z^{2}/9-10z/9-10l/9, \\
+d &= 1/4+z/2-3z^{2}/4+l/2, &\quad g &= t+23z^{2}/60+z/6-11l/15, \\
+j &= -4/9+8z^{2}/15+4z/15-4l/3, &\quad i &= 1/4-z/10-3z^{2}/20+3l/5.
+\end{aligned}
+\]
+For example the first expected price is $3-110\eta -a-c y+d h$. The file \emph{identity.py} checks these identities by exact interpolation in $z,l,y,h$ of degrees at most $2,1,1,1$ respectively.
+
+For $b\ge 32$ use $l=z(1-z)/32$ instead, an upper bound since $k\ge 1$ unless $l=0$. In the formal expression the increment per unit of $l$ is a nonnegative multiple of the projected mass of identical large types. That mass is $h/8+5y/18+11/72$ and could be slightly negative after the sign approximation. To avoid any positivity assumption, enlarge $l$ in the true averaged price \textbf{before} replacing its probability matrix. The modified conditional price on a same-cell pair is still between 1 and 7, since it is $1+2(D-1)(z(1-z)+l)$ for off-diagonal price $D$ equal to 3 or $17/5$. The error estimate is unchanged.
+
+Put $\alpha =11/20$, $T=(1/9+\alpha +1/600)/9$, $p=c+\alpha d$, $q=-j-\alpha i$. For $0\le z\le 1/2$ the five polynomials
+\[
+  d, \quad i, \quad p, \quad q, \quad (a-T d)q+(g-T i)p
+\]
+are strictly positive. The file \emph{filter.py} verifies this by writing each polynomial, of degree at most four, in the degree-four Bernstein basis on each of 16 equal intervals. The coefficients are all positive. In local coordinates $x \in [0,1]$ with $z=(r+x)/32$, power coefficients $u_{t}$ give Bernstein coefficient $\sum _{t\le k} u_{t} \binom{k}{t}/\binom{4}{t}$ at index $k$. The code recovers powers from five integer evaluations by forward differences.
+
+Weighting the two inequalities by $q,p$ cancels the linear term after adding $\alpha y$ to $h$. It follows that $h+\alpha |y|>T$ on every crossing. Summing contradicts C.2 since $(100+1200\alpha )\eta <1/600$.
+
+\subsection{Exact screening of smaller sizes}\label{app:C.5}
+
+For $5\le b\le 31$ retain the original $l$. For each $\alpha$ in $\{0.30,0.55,0.72,0.99,1.20\}$ the sum of $h+\alpha |y|$ over the nine crossings must be at most
+\[
+  U_{\alpha}=1/9+\alpha +1/600.
+\]
+For a fixed $k$ a lower bound on one term is the minimum, over $-1\le w\le 1$, of
+\[
+  \max ((a+c w)/d,(g+j w)/i)+\alpha |w|.
+\]
+This piecewise linear function need be checked only at the two endpoints, zero and the crossing of the lines. Including the crossing even when outside the interval is safe for a lower bound. The denominators and the difference of the slopes are checked positive. Round down to multiples of $10^{-9}$.
+
+Let $N$ be the four-by-four array of intersection sizes of $A$ and $B$, with row and column sums $b$. Use the three original signs in each direction and write $J$ for the three-by-four sign matrix. The signed imbalances are $W=J N J^{T}/4$, with $k=|W_{r s}|$. The entries are integers by the four cell sizes in C.3. Inversion gives
+\[
+  4N=b \mathbf{1} \mathbf{1}^{T}+J^{T} W J.
+\]
+Each row $v$ of $W$ lies in $[-b,b]^{3}$. The entries of $v J$ are signed differences of counts in a column of $N$, so their absolute values are at most $b$ and their parity is that of $b$. Their largest absolute value is the sum of absolute entries of $v$.
+
+The file \emph{filter.py} generates every row satisfying these restrictions. It discards partial triples if their rounded bounds, even completed by the smallest remaining row bounds for a given $\alpha$, exceed $U_{\alpha}$. For the final row it also tests divisibility by four in the first row of the inverse. It retains nonnegative integral matrices in lexicographically greatest order up to row and column permutations. For each column order, descending row sorting maximizes the array. Permutations merely permute the absolute imbalances. This proves coverage of the screen without using any symmetry of the original pair table.
+
+\begin{center}
+\small\setlength{\tabcolsep}{7pt}\renewcommand{\arraystretch}{1.12}
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+$b$ & Survivors & $b$ & Survivors & $b$ & Survivors \\
+\midrule
+5 & 23 & 11 & 183 & 17 & 113 \\
+6 & 37 & 12 & 262 & 18 & 65 \\
+7 & 45 & 13 & 264 & 19 & 39 \\
+8 & 106 & 14 & 232 & 20 & 11 \\
+9 & 111 & 15 & 195 & 23 & 2 \\
+10 & 134 & 16 & 188 & Other & 0 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The total is 2,010. Each has a separate rational certificate in \emph{upper.gz}.
+
+\subsection{What the small-size witnesses certify}\label{app:C.6}
+
+Keep in $P$ only good routes avoiding every cell of $N$ with at most one expert, without renormalizing. The marginal mass of experts in such cells is at most $16\eta$. Indeed on good routes none of these experts has a partner in the same $A$ block. Their $u$-mass from C.1 is therefore at most $4\eta$, and $\left\lVert u-\mu /3\right\rVert _{1}\le 4\eta /3$. A union bound over four positions gives retained mass $m\ge 1-68\eta$.
+
+Aggregate the retained ordered-pair measure on the 16 cells as $K'$, and let $D'$ contain its row sums on the diagonal. For each of the six block signs $s$,
+\[
+  \left\lVert K' s-D' s/9\right\rVert _{1} \le 8\eta +(1+1/9)68\eta < 86\eta .
+\]
+At most 60 cell multisets need checking. These are a repeated pair of cells in one row, or a transversal of the rows with two column labels used twice each.
+
+For a particular $N$ the certificate contains moves with nonnegative integer weights $w_{l}$ of sum $W$, and six signed integer vectors $r_{s}$ of length 16. Let $d$ be the largest absolute vector entry. Each move labels a cell with a type 0 through 3 and moves a given number of its experts, uniformly without replacement within the cell, from 0 to 4 or 3 to 5. Cells randomize independently. The verifier checks the four exact capacities. A move uses one of the two price matrices. Write $B_{l}(i,j)$ for its mean price on distinct experts in cells $i,j$. Define
+\[
+  Z(i,j)=\sum _{l} w_{l} B_{l}(i,j) - \sum _{s} r_{s}(i) (s(j)-s(i)/9).
+\]
+For every retained shape the verifier checks that the mean of $Z$ over its twelve ordered position pairs is strictly less than
+\[
+  3W-(500W+540d)\eta .
+\]
+This is integer arithmetic after clearing denominators. The derivation requires no assumption that the proposal solver returned an optimum.
+
+By summing over retained shapes and restoring the missing mass at price at most seven, the weighted full price is strictly less than
+\[
+  m(3W-(500W+540d)\eta )+516d \eta +7(1-m)W.
+\]
+For $W>0$ this is below $(3-2\eta )W$, contradicting the simultaneous price lower bounds. For $W=0$ the same strict inequality would put zero below a nonpositive number. If no shape remains, positive retained mass is already impossible. This proves Proposition~\ref{thm:4}.
+
+The finite proof uses \emph{strict.py}, \emph{filter.py}, \emph{identity.py} and \emph{upper.gz}. Floating-point optimization was used to find vectors and moves. The released checks use no floating-point decisions.
+
+\section{A harder table on sixteen experts}\label{app:D}
+
+\begin{proposition}\label{thm:5}
+Some table with sixteen equally frequent experts satisfies $r(M)=264/365$. In particular $R_{4}$ is strictly greater than $2/3$.
+\end{proposition}
+
+Keep the geometry of Section~\ref{sec:4}. Number experts $8h+4i+2j+k$ for bits $h,i,j,k$. Call the two experts in a cell twins. In units of $1/1460$ take the following weights.
+
+\begin{center}
+\small\setlength{\tabcolsep}{13pt}\renewcommand{\arraystretch}{1.12}
+\begin{tabular}{@{}lcc@{}}
+\toprule
+Type & Pairs & Weight \\
+\midrule
+Twins & 8 & 175 \\
+Adjacent cells in a half & 32 & 95 \\
+Opposite cells in a half & 16 & 6 \\
+Across halves & 64 & 66 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Each expert has incident weight 1,095 and hence frequency $1/4$. The score of one full row or column is 730. Any other device scores at most 614. With two whole twins the four other edges have common weight 95, 6 or 66. With one twin, at least three edges cross halves or at least one edge is diagonal. With no twin all weights are at most 95. Three disjoint axis blocks force the fourth, so every nonaxial layout scores at most $2 \cdot 730+2 \cdot 614=2688$.
+
+\textbf{Lower certificate.} Thirteen weighted logs each have the displayed margins. Each comes with a comparator among the four axial layouts. The file \emph{table16.py} verifies that every representative output is beaten on at least one of the logs by at least $264/365$. This only needs feasible comparators.
+
+For coverage, sort the colors within each twin, the two twins within each diagonal, the two diagonals within each half, then the two halves. These operations preserve the table. Taking the least code over all 24 color permutations identifies duplicates. For each of 635 distinct codes the verifier counts the orbit. Count the distinct normalized pairs of halves over color permutations and both orders of the halves. Multiply by the number of independent orderings inside each half, taking a factor two at a binary choice precisely when its two subtrees differ. This gives exactly $16!/(4!)^{4}=63\,063\,000$ labelled layouts in total.
+
+\textbf{Upper certificate.}\par\nobreak\noindent Use the output whose device digits in expert order are 1122332300002311. Five vectors of signed pair prices certify this choice. For each vector check on all 1,820 possible requests that the six prices sum to at least the target cost. For the first vector the target is this output's visit count. Its expected price is at most $4181/1460$. A nonaxial comparator costs at least $4-2688/1460$, leaving a gap of at most $1029/1460$. The remaining vectors target the difference in visits against each axial comparator, with expected prices at most $1056/1460=264/365$. All rational data are in \emph{table16.json}. This proves the stated equality for this table only.
+
+\section{A placement rule for sixteen experts}\label{app:E}
+
+\begin{proposition}\label{thm:6}
+For every realizable table on sixteen experts, two optimizations of additive block scores suffice to guarantee regret at most $9/10$.
+\end{proposition}
+
+Write $A$ for a pair maximizer and $o=\max (4-C^{\star},3-C^{\star}/2,(10-C^{\star})/4)$. A block is a set of four experts. A price on its six edges certifies savings if on every nonempty subset of $k$ vertices the sum of induced prices is at most $k-1$. Its scalar product with the block's pair weights is a lower bound on expected savings, since the selected subset saves exactly $k-1$ visits when nonempty.
+
+Use the four stars and the following eighteen prices. Start with ones, subtract the indicator of a perfect matching and then the indicator of any single edge, which can belong to the matching. This works because every triple contains one matching edge and the full block contains two. Number the edges of the sorted block lexicographically from 0 to 5. The matching uses $i,5-i$ with $i=0,1,2$. The extra edge has index $j$. The codes are 0 through 3 for the star centers and $4+6i+j$ otherwise.
+
+Given a layout $L$ and one price per block, let $s_{L}$ be the summed savings certificate. Thus $V(Q,L)\le 4-s_{L}$ for every compatible $Q$. The code also allows trees and half the internal pair weight, and caps each block cost at one, as justified in Appendix~\ref{app:G}. Choose a layout minimizing this sum of block cost bounds, and subtract $o$ to get $u$. Write $a$ for the actual worst regret of $A$ on this table. We prove
+\[
+  \min (a,u)\le 9/10.
+\]
+If $u\le 9/10$, use its layout. Otherwise output $A$. The implementation can also use $A$ whenever its bound from Section~\ref{sec:3} is at least as good. Neither decision requires evaluating $a$. To optimize either additive score, fix the first unused expert, try each possible triple of partners, and recurse on the remaining experts, caching by unused set. This accounts for every partition up to device names. The same recursion minimizes exact visits on a full log by charging each block its number of hits.
+
+\subsection{A finite proof of the guarantee}\label{app:E.1}
+
+Choose a law $P$ and competitor $B$ attaining $a$. For $x=\min (a,u)$ the following are valid inequalities. Different rows can use different output layouts and prices.
+
+\begin{center}
+\small\setlength{\tabcolsep}{8pt}\renewcommand{\arraystretch}{1.12}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Code & Inequality & Code & Inequality \\
+\midrule
+0 & $x\le 1$ & 1 & $x\le V(P,A)-V(P,B)$ \\
+2 & $0\le C_{A}-C_{B}$ & 3 & $x\le C_{A}/2$ \\
+4 & $x\le (6-C_{A})/4$ & 5 & $0\le C_{A}-C_{L}$ \\
+7 & $x\le 3/2+C_{A}/4-s_{L}$ & 8 & $x\le 1+C_{A}/2-s_{L}$ \\
+10 & $x\le C_{A}-s_{L}$ &  &  \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Codes 0, 3 and 4 follow from Section~\ref{sec:3}. The last three use $u\le 4-s_{L}-o$. All right sides can be written as expectations under $P$.
+
+For fixed $A$, let $N$ be its overlap matrix with $B$, ordered up to row and column permutations. If the two partitions coincide, $a=0$. For each other case, \emph{r4upper.json} supplies positive integer multipliers for rows of the table above. Average the resulting inequality over expert permutations preserving both partitions up to device names. This averages the coefficients of unordered edges within their orbits. Every transformed auxiliary layout is legal, and the inequality holds on the \textbf{original} table. Neither $P$ nor the pair table needs to have the symmetries of $N$.
+
+For each of 1,820 four-subsets, the resulting right side before expectation is at most $9/10$ times the positive coefficient of $x$. The file \emph{capacity4.py} checks this directly. The 42 distinct nontrivial classes cover all competitors except the 24 renamings of $A$. Indeed a class containing $m$ distinct row and column reorderings represents $m (4!)^{4} / \prod _{i,j} N_{i j}!$ labelled competitors, by distributing experts in each row. The counts including the renamings sum to $16!/(4!)^{4}$. This proves Proposition~\ref{thm:6}.
+
+The largest certified ratio occurs at two disjoint two-by-two squares of twos. The certificate uses codes 1, 2 and 10 with weights 7, 1 and 3. The third term uses blocks with zero-based lexicographic indices 1, 1160, 1751 and 1818, priced by 9, 4, 9 and 4. The column pairs in the first two rows are the last two columns. Experts are numbered in row-major cell order.
+
+\subsection{An exact gap between a rule and the table optimum}\label{app:E.2}
+
+\begin{proposition}\label{thm:7}
+The rule in \emph{plan16.py} has worst regret exactly $9/10$. On a table attaining that value its minimax regret is only $3/5$.
+\end{proposition}
+
+Use the geometry of Appendix~\ref{app:D} with weights $8,6,2,3$ in units of $1/80$ on twins, adjacent cells, opposite cells and cross-half pairs. Both optimizers break ties by taking the lexicographically first triple at each stage. Both return 0000111122223333, with $C^{\star}=2$ and $u=9/10$. One 320-token log forces 928 visits for this output against 640 for the column layout 0011001122332233. Section~\ref{sec:3} gives the matching lower bound of two visits for the oracle. All pair counts are four times the listed integers.
+
+The same log, after relabelling, forces at least 832 visits on every output. The verifier checks this on the 635 representatives of Appendix~\ref{app:D} with the same multiplicity proof. Here the symmetries of the \textbf{table} are needed, since the log itself is transported.
+
+For the upper direction use 0001011122232333. The signed block prices in Appendix~\ref{app:E} certify at least $88/80$ savings, hence a cost of at most $232/80$. For any competitor of pair score at most $136/80$, Section~\ref{sec:3} prices its cost at least $184/80$. This leaves a gap of at most $48/80$. To find the remaining competitors recursively fix the first unused ID as before. Each unused block contributes at most $40/80$. Prune only when that bound on the completed score is at most $136/80$. Exactly 356 competitors remain. The file \emph{tight.py} verifies one signed vector per competitor in \emph{tight.json}, using the difference test in Section~\ref{sec:2} on every possible request. Each expected price is at most $48/80$.
+
+\textbf{Sensitivity to ties.} Mix the law with a small fraction $t$ of a law choosing a uniformly random full row with probability $1/3$ and otherwise one uniform expert independently per row. This auxiliary table has weights $2/24$ within rows and $1/24$ otherwise. The rows uniquely maximize pairs up to device names, at score two. Direct block optimization gives $u=1$ there. Before subtracting $o$, the optimum certified cost is a minimum of linear forms and hence concave. Since $o=2$ throughout the mixture, $u\ge 9/10+t/10$. The rule now takes the unique pair optimum and its loss against the columns approaches $9/10$. This example isolates a limitation of the rule.
+
+\section{Counts not divisible by four}\label{app:F}
+
+Let $T_{n}$ use $n\ge 4$ experts and four devices whose sizes differ by at most one. Then $T_{4b}=R_{b}$. Section~\ref{sec:3} still gives $T_{n}\le 1$ and $T_{n}=0$ up to eight experts. For $n=4b-1$ add one inactive expert. Every compatible law on the extended table omits it, and deleting it from any balanced layout gives an admissible layout. Every original layout extends. Thus $T_{4b-1}\le R_{b}$. Two inactive experts might share a device, so this argument alone does not treat the other residues.
+
+\begin{proposition}\label{thm:8}
+For $16\le n\le 20$ one has $T_{n}\le 1-1/4000$. For $n\ge 128$ one has $T_{n}\le 1-10^{-7}$. These selected ranges supplement the equal-capacity results. We retain the elementary bound wherever a stronger statement has not been established.
+\end{proposition}
+
+\textbf{Four or five slots.} Assume the contrary and use C.1--C.2 with $\eta =1/4000$. Those steps use no equality of sizes. As in C.6, all cells of size at most one have combined marginal mass at most $16\eta$. Call other cells large. Each row has marginal mass at least $(1-27\eta )/4$ by inversion of its three sign means. Its good monochromatic probability is at least one third of this lower bound minus $4\eta /3+4\eta$, by the same-device vector estimate for $A$ and deletion of bad routes. This is positive. A good monochromatic route requires two large cells. Thus each row has exactly two large cells and each column also has two by the size limit and the total of eight.
+
+The good rainbow mass $s$ is at least $2/3-9\eta$. Some such route avoids all small cells, since the latter cost at most $64\eta$ by a union bound. The incidence graph on large cells is therefore a cycle on four rows or two cycles on two rows each. Pair adjacent rows into halves and align the cell labels as in Appendix~\ref{app:A}. Every good rainbow avoiding small cells uses matching labels across the two rows of each half. The total weight $F$ on pairs between opposite labels across paired rows is at most $4(\delta +64\eta )$, since other routes have at most four such pairs.
+
+\subsection{Splitting cells with unequal sizes}\label{app:F.1}
+
+Assign two devices to each paired half. From each large cell put one expert on each device. A row of size five has one extra expert, either a singleton or an extra member of a three-element cell. Choose the side for this extra by a fair coin. If both rows in the half have extras, send them to opposite sides. Conditional on the choices of sides, permute experts independently and uniformly within each cell before filling these slots. Every device has four or five experts. At most one large cell occurs twice on it.
+
+Let $D_{L}$ be the total weight of co-located pairs in a common large cell. A good monochromatic route contributes two in expectation to $C_{L}-D_{L}$. It has two experts from each of two cells, at least one of size two, so each of the four cross pairs agrees with probability one half. A good rainbow avoiding small cells has two matched pairs, each agreeing with probability at least $4/9$. This minimum occurs with opposite biases of $1/3$ and $2/3$. Some output thus satisfies
+\[
+  C_{L}-D_{L} \ge 2p+\tfrac{8}{9}(s-64\eta ).
+\]
+
+Consider any compatible law. A triple on a device, avoiding small cells, contains a repeated cell or a forbidden pair. A full four-hit device with a repeated cell includes at least three distinct cells, hence also a forbidden pair. Four distinct cells include two forbidden pairs. Consequently the correction $v+c-4$ off the small cells is bounded by the number of retained same-cell pairs plus twice the number of forbidden pairs. On routes touching a small cell it is at most three. The marginal and pair quantities are common to all laws. The loss is therefore at most
+\[
+  4-2p-\tfrac{8}{9}(s-64\eta )+8(\delta +64\eta )+192\eta -(2-\eta ).
+\]
+This is less than $1-\eta$ by $p\ge 1/3-5\eta$, $s\ge 2/3-9\eta$ and $\delta \le 4\eta$, a contradiction.
+
+This use of a random split proves the existence of a deterministic decision, since its selection criterion is measurable from the table once the cells are fixed. As in Appendix~\ref{app:A}, the finite optimization in Section~\ref{sec:2} can also find an output with the proved guarantee.
+
+\subsection{At least 128 experts}\label{app:F.2}
+
+Now put $\eta '=10^{-7}$ and use C.1--C.2 with this tolerance. Write $b=\left\lfloor n/4\right\rfloor \ge 32$. Each binary crossing has row and column sizes in $[2b,2b+2]$. In each row move half its cell-size difference, rounded down, from larger to smaller. Orient the second sign so that any moves are from types 0 and 3 as in C.3. Two rows requiring a move toward the same column would give a column imbalance of at least four, which is impossible. Each repaired cell has size $b$ or $b+1$.
+
+Let the respective moved fractions be $z_{0},z_{3}$, with corrections $l_{i}=z_{i}(1-z_{i})/(m_{i}-1)$ for source sizes $m_{i}$. Write $z,l$ for their averages and $w=(z_{0}-z_{3})/2$. Then $|w|\le 1/4$ and $0\le l\le z(1-z)/32$ by concavity and $m_{i}\ge 33$ for a nonzero move.
+
+Without averaging sign reversals, replacing the true projected matrix by C.3's display costs at most $126\eta '$ in entrywise absolute sum. Each nonexact sign moment differs by at most $9\eta '$ by C.1. For example $(f g)^{T} K f$ differs from $\mu ^{T} g/9$ by at most $8\eta '$. At most fourteen entries need bounds. This costs at most $378\eta '$ in price by centering at four.
+
+In the displayed approximation let $m=h/16+5y/36+11/144$ and $r=h/16+y/9+7/144$ be entries 00 and 03. Both are at least $-32\eta '$ by comparison to the reversal average in C.3, and $m-r=(1+y)/36\ge 0$. Relative to equal rates $z,l$, the two price changes are respectively
+\[
+  w^{2} (4r-8m), \quad -w^{2} (36r+48m)/5.
+\]
+The file \emph{identity.py} checks these identities as well. Each increase is at most $34\eta '$. Enlarging $l$ to $z(1-z)/32$ can decrease the approximate price by at most $3\eta '$ since the slope is $8m$ or $48m/5$ and the increment is at most $1/128$. The total allowance $(378+34+3+2)\eta '$ is less than $110 \cdot 10^{-6}$. C.4 now applies unchanged, contradicting the tighter budget in C.2.
+
+\clearpage
+\section{A check for an existing placement}\label{app:G}
+
+The script \emph{risk.py} takes pair counts from a log of $N$ routes and any fixed balanced layout. Its output applies to all laws with the same normalized table. The input must be realizable. Elementary consistency checks do not prove this. All calculations use integers and fractions.
+
+\textbf{Upper bound on visits.} On each device, subtract certified savings from its total load and cap at one after normalization. The weight of a maximum spanning tree is a valid saving by Hunter's union bound~\citep{r13}, since the subgraph on $k\ge 1$ hits is a forest and has at most $k-1$ edges. Also use half the internal pair score, two thirds for three slots, the entire score for at most two slots, and the signed prices of Appendix~\ref{app:E} for four slots. Take the best bound per device. Apply the matching inequality from Section~\ref{sec:3} as a separate bound on total visits.
+
+\textbf{Lower bound on the oracle.} Bound $N C^{\star}$ from above by summing the largest feasible row entries and halving. With $d=\left\lceil n/4\right\rceil$ and remainder $q$ modulo four, all rows have $d-1$ partners at equal capacity. If $q>0$, give each row its best $d-2$ entries, then include the $q d$ largest next entries across rows. Rounding down is valid because the optimal sum of counts is integral.
+
+For $n\le 128$ the script also reweights edges. Write $x_{i j}$ for a same-device indicator. Subtract a vertex price from each incident weight and add back that price times the vertex degree. Use the largest $q d$ prices for the extra degrees. For distinct vertices add nonnegative multiples of $1-x_{i j}-x_{i k}+x_{j k}$, which is nonnegative by transitivity. Bound the residual sum by its positive coefficients. Every iterate is valid without convergence. Apply Section~\ref{sec:3} with this upper bound on $C^{\star}$ and also use the minimum possible visit count $\left\lceil 4/d\right\rceil$.
+
+\textbf{Calibration results.} On the twelve pair-search outputs of Section~\ref{sec:9}, the mean certified gap falls from 1.0132 using row counts alone to 0.8811 after reweighting, ranging from 0.8324 to 0.9364. Nine clear a tolerance of 0.9. The other three are inconclusive. These are upper bounds on same-table regret. They give no protection against changes in routing.
+
+\clearpage
+\section{What exact triple counts buy}\label{app:H}
+
+For three distinct labels write $H_{i j k}=\Pr _{P}(i,j,k \in S)$. Replace $M$ by this table in Section~\ref{sec:2} to study what a planner can guarantee with more information. Keep the same four devices, four distinct experts per token and full-information comparator. The new input is strictly richer. In particular,
+\[
+  M_{i j} = \frac{1}{2} \sum _{k \in E \setminus \{i,j\}} H_{i j k},
+\]
+since each active pair has two other partners on its route. Conversely the affine-plane logs under arbitrary permutations in Section~\ref{sec:3} keep all pairs but need not keep a given triple.
+
+\begin{proposition}\label{thm:9}
+Minimizing the following observable score guarantees at most $1/4$ of an additional visit per token. For $b\le 3$ the table gives exact costs. We separately construct a table on sixteen equally frequent experts and test all deterministic placements against four compatible logs.
+\end{proposition}
+
+\textbf{Upper bound.} On one route let $t=\sum _{j} \binom{n_{j}}{3}$, $c=c_{L}(S)$, and $q$ indicate that all four experts are on one device. Inclusion-exclusion gives $v=4-c+t-q$. Consider the score
+\[
+  s=4-c+3t/4, \quad 4(v-s)=\mathbf{1}[ \text{occupancy is } 3+1 ].
+\]
+Indeed $t=4$ on a full hit, 1 for a triple and singleton, and 0 otherwise. At device occupancy $h\le 4$ the underlying polynomial $h-\binom{h}{2}+3 \binom{h}{3}/4$ is the complement of the Galambos zero-hit upper bound in Sibuya~\citeyearpar[(6.3)]{r14}, with $m=0,u=1,n=4$. Here four bounds the support of the hit count, even on a larger device. We use this classical inequality with its exact remainder. Related union-probability methods include~\citet{r9,r10,r15}.
+
+The mean score $s_{L}$ is observable because $\mathbb{E}t$ sums $H$ over co-located triples. Equivalently each triple contributes its weight times $1/4$, $1/2$ or $1$ according as it spans one, two or three devices. Each of the six pairs occurs in two of the four triples. If $b\le 3$ then $q=0$, and the coefficient 1 gives exact costs instead.
+
+\subsection{Choosing a layout and constructing adverse logs}\label{app:H.1}
+
+For any nonempty common feasible set $F$, if $s_{L}\le \min _{B \in F} s_{B}+\delta$ with $L \in F$, then for every compatible law
+\[
+  V(P,L) \le s_{L}+1/4 \le \min _{B \in F} V(P,B)+\delta +1/4.
+\]
+This holds for arbitrary real probabilities. The same bound in expectation holds for an independent layout draw satisfying the score condition in expectation. The additive search error is in mean visit units. With a shortlist the comparator is restricted to that shortlist. For example, minimizing over all single swaps and the starting layout gives a comparison to the best choice in that neighborhood. The upper argument uses no equal-size condition. To implement exact score minimization at sixteen experts, \emph{triples.py} runs the block recursion of Appendix~\ref{app:E} on the additive savings $4 \mathbb{E}c-3 \mathbb{E}t$ in quarter units. The existence of a feasible layout alone gives no useful bound on its search error.
+
+\textbf{Lower bound.} We use the eight-expert parity profiles in MoEAtlas~\citeyearpar[B.1 and D.5.4]{r3}. That work reports 1.75 versus 2 visits and the optimal layouts on two nodes. These profiles are also a classical design trade~\citep{r16}. Their equality on triples follows immediately. The point to check for four devices is that mixing two copies across devices cannot avoid the loss.
+
+Take two disjoint pools of eight experts. Each consists of four pairs with endpoints labelled 0 and 1. A phase is a bit. Select one endpoint per pair, uniformly over the eight bit strings whose sum has the specified parity. Any choice on three different pairs extends exactly once in either phase. A triple containing both endpoints of a pair never occurs. Choose a phase separately for each pool, then select the pool uniformly and sample from that phase. All four laws have the same labelled triple table, including zero entries across pools. They are 16-request logs, with each expert occurring four times.
+
+For a fixed output restrict each device to one pool. Write $k$ for the size of the restriction and $h_{p}$ for the number of that pool's eight requests it receives in phase $p$. Section~\ref{app:H.2} shows why some phase costs at least 16 visits, regardless of the four restrictions.
+
+\subsection{Why cross-pool placements cannot escape}\label{app:H.2}
+
+\begin{center}
+\small\setlength{\tabcolsep}{12pt}\renewcommand{\arraystretch}{1.12}
+\begin{tabular}{@{}lcc@{}}
+\toprule
+Restriction on one device & Even hits & Odd hits \\
+\midrule
+Empty & 0 & 0 \\
+One expert & 4 & 4 \\
+Two from different pairs & 6 & 6 \\
+Three from different pairs & 7 & 7 \\
+Four, one per pair, even & 7 & 8 \\
+Four, one per pair, odd & 8 & 7 \\
+Contains a whole pair & 8 & 8 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+For up to three different pairs, avoiding the selected experts fixes that many bits, so it has probability $2^{-k}$. A four-element transversal misses only its bitwise complement, which has the same parity. A whole pair precludes a miss.
+
+If total visits on this pool are below 16 in phase $p$, some device has $h_{p}<2k$, since the four sizes sum to eight. It must hold a whole transversal of parity $p$. Opposite-parity transversals intersect because they differ in one or three positions. A layout cannot contain both as disjoint blocks. Thus one of the phases costs at least 16. Choose such a phase separately for each pool. Across 16 requests the output incurs at least 32 visits. The oracle assigns two devices to each pool, one transversal of the chosen parity and its complement. Those two devices receive seven visits each since both transversals have the same parity. This costs 28 visits, and no layout does better since $4h_{p}\ge 7k$. The difference is at least $4/16$. This is the deterministic obstruction for these four logs.
+
+\textbf{Mixed value for this table.} Averaging phases in each pool costs at least 15 visits per pool since $4(h_{0}+h_{1})\ge 15k$. Thus any independent lottery loses at least $2/16$ against some fixed phase pair. Conversely every compatible law uses only within-pool transversals by the zero triples. The table fixes each pool's mass at one half. Conditional probabilities of two strings differing in one bit sum to $1/8$ by their shared triple, so probabilities are constant within each parity by two-bit flips. The law is a mixture of the four phase laws. Its oracle cost is at least $28/16$. Assign two devices per pool and split at a uniformly random transversal. Each fixed route costs one with probability $2/16$ and two otherwise. Expected cost is $15/8$, proving the matching mixed upper bound. This does not determine the worst mixed table.
+
+\section{A ranking reversal across candidate sets}\label{app:I}
+
+Would a deployment team benefit from retaining triples? We revisit Section~\ref{sec:9}, using the same three models and twelve fits. The data had already been inspected, so these are exploratory comparisons. Rowstride~\citeyearpar{r17} previously tested a triple rule with coefficient 1 and at most one swap per fit on eight devices. That study reported increased later visits. Here we test both coefficients and vary which choices are available on four devices.
+
+\textbf{Three candidate sets.} Saved uses the seven rows per fit in Section~\ref{sec:9}, including full-route refinement and prefix replay. It tests ranking only. Endpoints uses the eight terminal layouts of pair search. Swap uses its winning layout and all $6 \cdot 16^{2}=1536$ cross-device exchanges. Both sets can be constructed from pairs alone. Duplicates are retained. Ties use list order, starting with no change for Swap, then lexicographic expert pairs. No later token enters selection.
+
+For each set, maximize calibration pairs or minimize the indicated calibration criterion. The pair winner costs 1,699,820 visits in each comparison over $12 \cdot 65536$ later token evaluations. Entries below are changes in total later visits from that baseline. Negative is better. The last column gives wins, ties and losses for the $3/4$ score against pairs.
+
+\begin{center}
+\small\setlength{\tabcolsep}{9pt}\renewcommand{\arraystretch}{1.12}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+Candidates & $3/4$ & Unit & Full visits & W / T / L \\
+\midrule
+Saved & $-943$ & $-1519$ & $-506$ & 6 / 3 / 3 \\
+Endpoints & $+5098$ & $+6529$ & $+3707$ & 1 / 5 / 6 \\
+Swap & $-2118$ & $+10571$ & $-906$ & 7 / 3 / 2 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The 0.0555\% reduction on Saved is sensitive to including the layout refined using full calibration routes. Deleting just that entry turns the change into $+3072$. Adding that entry to Endpoints gives $-943$. Even the best later outcome among tied calibration minimizers on Endpoints would give $+4926$ for $3/4$. On Swap, this score has a unique winner in every fit. Changes by seed are $-1097,-651,-370$ with four draws each. Individual fits can still deteriorate, by 535 visits for seed 42, draw 0, and by 370 for seed 44, draw 2.
+
+\subsection{Load, storage and reproduction}\label{app:I.1}
+
+\textbf{Busiest device.} For each group of 256 consecutive later tokens, count how many distinct tokens reach each device and take the maximum. Average these maxima over the 256 groups and twelve fits. Also take a linearly interpolated 95th percentile within each fit and average the twelve percentiles. These are logical destinations, with repeated hits on a device counted once per token. The peak expert-call measure in Section~\ref{sec:9} instead counts assignments over the entire later record.
+
+\begin{center}
+\small\setlength{\tabcolsep}{10pt}\renewcommand{\arraystretch}{1.12}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Method & Later visits & Mean peak & Mean P95 \\
+\midrule
+Pair winner & 1,699,820 & 160.55 & 184.83 \\
+Full refinement & 1,698,107 & 160.92 & 184.54 \\
+Swap with $3/4$ & 1,697,702 & 160.30 & 184.21 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Refinement reduces total visits but increases mean peak. The four fits per model share its later sample. A lower visit count on these data does not establish a throughput gain. Search costs and capture overhead also differ.
+
+\textbf{Storage.} A dense table of 32-bit counts for $\binom{64}{3}$ triples needs 166,656 bytes. Each token updates four triples. The entire 2,048-route calibration log takes only 8,192 bytes at one byte per ID. Sparse counts require indices and may be cheaper than dense storage. For short traces, retaining the routes also preserves the option to score exact costs. Appendix~\ref{app:J} compares compact formats and tests the consequences of losing token order.
+
+\textbf{Reproduction.} The archive in~\citet{r4} is an external input. The code reconstructs pair weights from the triples and compares them with direct counts. It checks scores by occupancies on every candidate and records the selected layouts in \emph{triples.csv}. An optional PyTorch implementation recounts scores and later load metrics using integer arithmetic. These checks involve neither distributed dispatch nor training. See the release README for the order of execution.
+
+\section{Which route details are worth keeping?}\label{app:J}
+
+Suppose an engineer has 2,048 tokens from one layer with 64 experts. Each token selects four distinct IDs. A placement experiment might need the exact cost on the first 128 tokens, or only the total over all 2,048. Those questions have different storage costs. All sizes below count payload only. A smaller file may also take more time to decode. The decoder knows the mode, ID convention and token count.
+
+\textbf{Keeping token order.} Let $K=\binom{64}{4}=635376$. For $0 \le a_{1} < \dots < a_{4} < 64$ use the classical colexicographic rank
+\[
+  r=\sum _{j=1}^{4} \binom{a_{j}}{j}.
+\]
+For a $j$-set with largest ID $x$, the smaller IDs fill the $\binom{x}{j-1}$ positions starting at $\binom{x}{j}$. By Pascal's identity these intervals are consecutive, ending just before $\binom{x+1}{j}$. Induction from the empty set proves bijectivity and gives the inverse by removing the largest ID first.
+
+Since $2^{19}<K\le 2^{20}$, twenty bits are necessary and sufficient for one independently coded set. Two consecutive ranks $r,s$ fit into five bytes as $r+2^{20} s$. For an entire sequence, treat the ranks as base-$K$ digits with the first token least significant. As $256^{4934} < K^{2048} \le 256^{4935}$, exactly 4,935 bytes suffice and fewer cannot distinguish every possible sequence with fixed width. Both encodings forget scores and the order of IDs within a token.
+
+\textbf{Keeping only multiplicities.} Sort the $t$ ranks, allowing ties. Add $i$ to rank $r_{i}$ at zero-based position $i$. This maps the multiset bijectively to a $t$-subset of $0,\dots ,K+t-2$. Subtracting the offsets in increasing order recovers the sorted list. Ranking the subset gives
+\[
+  H(t)=\binom{K+t-1}{t} \quad \text{possible histograms}.
+\]
+Here $256^{2488} < H(2048) \le 256^{2489}$. This gives the sharp fixed width in bytes for retaining the whole multiset. Every sum of per-route costs survives, including visits for every layout and every pair or triple count. We do not assert a storage lower bound for answering just these queries. Sixteen separately coded groups of 128 need $16 \cdot 219=3504$ bytes and preserve such sums on aligned unions of groups.
+
+\textbf{An alternative for replay.} With sorted ranks take $\ell =\left\lfloor \log _{2}(K/t)\right\rfloor$ for $1 \le t \le 4095$. Elias--Fano stores the low $\ell$ bits of each rank and marks positions $\left\lfloor r_{i}/2^{\ell}\right\rfloor +i$ in a bitmap of $\left\lfloor (K-1)/2^{\ell}\right\rfloor +t$ bits. These positions strictly increase. Subtracting $i$ recovers the high part. The whole log uses 2,615 bytes, or 3,648 in separately rounded groups of 128. We store neither a search index nor optional skip pointers.
+
+\textbf{Decision rule for this replay.} Save the sequence if a future analysis might move a boundary. Save one histogram per 128 tokens for prefixes of length 128 and 512 and aligned batches of 256. For a static layout scored on the whole log, one histogram suffices.
+
+\textbf{Attribution.} These are standard constructions. See \href{https://doi.org/10.1109/TIT.1973.1054929}{Cover, \emph{Enumerative Source Encoding}, Example 2}, \href{https://page.math.tu-berlin.de/~felsner/SemWS17-18/Ruskey-Comb-Gen.pdf\#page=87}{Ruskey, \emph{Combinatorial Generation}, \S{}4.3, Eq. (4.10)}, and \href{https://arxiv.org/abs/1206.4300}{Vigna, \emph{Quasi-Succinct Indices}}. For a different approach to unordered data see \href{https://arxiv.org/abs/1401.6410}{Steinruecken, \emph{Compressing Sets and Multisets of Sequences}}. Our contribution here is the placement comparison and its verification.
+
+\subsection{Payloads, replay cost and a failed shortcut}\label{app:J.1}
+
+The first table compares formats on the twelve calibration logs in Section~\ref{sec:9}. Times are median elapsed milliseconds for one encode and one decode per log on a single CPU thread (Core i9-13900HX, CPython 3.13.7). The inputs are Python lists of four IDs. Encoding includes validation, ranking and any sorting. Decoding returns lists of increasing tuples. The measurements exclude loading, converting the input arrays, checking layouts and writing files.
+
+\begin{center}
+\small\setlength{\tabcolsep}{7pt}\renewcommand{\arraystretch}{1.12}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+Format & Order kept & Bytes & Encode & Decode \\
+\midrule
+20 bits per set & Token & 5,120 & 4.85 & 4.75 \\
+Base-$K$ sequence & Token & 4,935 & 7.96 & 16.58 \\
+Ranked groups & 128-token groups & 3,504 & 18.50 & 268.00 \\
+Elias--Fano groups & 128-token groups & 3,648 & 4.89 & 4.07 \\
+Ranked histogram & None & 2,489 & 887.93 & 2,544.74 \\
+Elias--Fano histogram & None & 2,615 & 5.34 & 6.34 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The smaller histogram requires operations on large integers in this implementation. These single-pass observations in a fixed order characterize the reference code only. Four one-byte IDs use 8,192 bytes. Four six-bit IDs use 6,144 and can retain the ID order. Neither comparison includes scores, framing, integrity checks, resident memory or the cost of collecting IDs.
+
+\textbf{Comparing counts in bytes.} There are 2,016 possible pairs and 41,664 triples. Each counter ranges from 0 to 2,048 inclusive. The third column uses twelve bits per counter. For the last column, encode any nonnegative table with $d$ bins and total $m$ by ranking its multiset among $\binom{d+m-1}{m}$ possibilities. This is a size calculation, ignoring route consistency.
+
+\begin{center}
+\small\setlength{\tabcolsep}{10pt}\renewcommand{\arraystretch}{1.12}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Counts & 32-bit & 12-bit & Fixed total \\
+\midrule
+Pairs ($m=12288$) & 8,064 & 3,024 & 1,048 \\
+Triples ($m=8192$) & 166,656 & 62,496 & 4,016 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+These are format costs, not minima for realizable summaries. For example, a route histogram also answers triple queries. The 3,024-byte dense pair budget holds the exact ranked route histogram through 2,576 tokens. The next token exceeds it since $H(2576) \le 256^{3024} < H(2577)$ and $H$ increases. For longer logs the chosen counter width must still accommodate every possible count. A sparse list with a 16-bit triple index and a 12-bit count would use 17,360 to 18,316 bytes here, given 4,960 to 5,233 nonzero triples and a known list length.
+
+\textbf{Why order matters.} All six formats reproduced the labelled tables and calibration scores of all 228 recorded rows, including the 84 in Section~\ref{sec:9}. As a negative control, we treated a decoded histogram in colex order as chronological. The visit total on the first 128 tokens changed in 83 of 84 rows and the vector of eight 256-token batch peaks changed in all 84. Among the same eight pair-generated candidates the winning partition changed in 12 of 12 fits at prefix 128, ten at 512 and none at 2,048. Both grouped formats preserved all these quantities. We compare partitions up to device renaming. The eight peaks here use calibration tokens, separate from the later tokens in Appendix~\ref{app:I}. The examples concern calibration data with repeated layouts. They give no evidence of faster distributed inference.
+
+\clearpage
+\section{A sharp cost for independent reads}\label{app:K}
+
+Can a planner recover any one of sixteen 128-token blocks without decoding its neighbors? The catch is rounding. Giving each block 309 whole bytes costs 4,944 bytes. Combining all blocks as a single integer takes just 4,935 bytes. We determine exactly how many bytes one must read to reach that smaller size.
+
+\textbf{Fixed-address theorem.} Consider all 2,048-token sequences from Appendix~\ref{app:J}. The encoder outputs a fixed number of bytes. Each block reader has fixed addresses independent of their contents and no other information about the input. If a reader may inspect at most 309 bytes, the minimum frame size is \textbf{4,936 bytes}. With 310 bytes it is \textbf{4,935}. Both minima admit a single contiguous read per block. The lower bounds allow scattered reads.
+
+The decoder knows the block number and the code. It must recover token order and the set of four experts at each position. Layouts are irrelevant to this requirement. One may read a byte shared with another window. We charge that byte to both readers' budgets but only once to storage. This model excludes adaptive addresses, free input-dependent metadata, distributional assumptions and errors.
+
+\textbf{Why one byte is unavoidable at 309.} Each block can take $A=K^{128}$ values, independently. For any set $T$ of readers with address sets $S_{i}$, fix all other inputs. Two assignments to the blocks in $T$ must differ somewhere in the union of the addresses they read. Thus
+\[
+  A^{\left\lvert T\right\rvert} \le 256^{\left\lvert \bigcup _{i \in T} S_{i}\right\rvert}.
+\]
+For one, two and three blocks, the required numbers of distinct bytes are 309, 617 and 926. These are integer comparisons, for example $256^{925} < A^{3} \le 256^{926}$.
+
+Each reader therefore uses exactly 309 addresses. Two readers can share at most one byte. If a reader shares two distinct bytes with two different readers, the three together use at most $3 \cdot 309 - 2 = 925$ addresses. The same contradiction arises if one address belongs to three readers. Each block can therefore share at most one byte and only with one neighbor. Counting each private byte in full and each shared byte by halves gives at least $16(308+1/2)=4936$ bytes.
+
+\textbf{Reaching 4,936.} Write each ordered block as a base-$K$ integer, first token least significant. Each integer needs 2,468 bits. Place two such integers $x,y$ into 617 little-endian bytes as $z=x+2^{2468} y$. The first 309 bytes give $x$ after masking four high bits. The last 309 give $y$ after dropping four low bits. Concatenating eight pairs gives \texttt{tight128}. This saves eight bytes over separate byte alignment. Any budget below 309 fails even for one block.
+
+\textbf{The cost of isolating groups.} At 4,935 bytes the readers must form a connected graph when edges denote shared addresses. Indeed, for each $1 \le j \le 15$ let $m(j)$ be the least integer with $A^{j} \le 256^{m(j)}$. Direct integer comparison gives $m(j)+m(16-j)=4936$ for every split. If the two groups had disjoint addresses, applying the projection bound to each group would require at least 4,936 bytes. The one extra byte in \texttt{tight128} lets the reader pairs stay separate. This argument concerns access sets. It makes no assertion about corruption spreading through a connected component.
+
+\subsection{Reaching 4,935 with a 310-byte window}\label{app:K.1}
+
+A window can use slightly more than one byte of its space to carry information for adjacent blocks. We adapt the spill technique of Dodis, P\u{a}tra\c{s}cu and Thorup to integer byte widths. The size cannot fall below 4,935 by the full sequence count in Appendix~\ref{app:J}.
+
+\textbf{Construction.} Use 16 consecutive windows of width 310, starting at byte zero. The overlap between windows $i$ and $i+1$ is $w_{i}$ bytes. With dummy end fields $w_{0}=w_{16}=0$, the list $w_{1},\dots ,w_{15}$ is
+\[
+  (3,1,2,1,2,1,2,1,2,1,2,1,2,1,3).
+\]
+The total is 25, leaving $16 \cdot 310-25=4935$ distinct bytes. Window $i$ has $d_{i}=310-w_{i-1}-w_{i}$ private bytes. The first left radix is $L_{1}=1$. Recursively set
+\[
+  R_{i} = \left\lceil A/(256^{d_{i}} L_{i})\right\rceil , \quad L_{i+1} = \left\lfloor 256^{w_{i}}/R_{i}\right\rfloor .
+\]
+The table gives both radices. Block numbers start at one.
+
+\begin{center}
+\small\setlength{\tabcolsep}{7pt}\renewcommand{\arraystretch}{1.12}
+\begin{tabular}{@{}lcccccccc@{}}
+\toprule
+$i$ & 1 & 2 & 3 & 4 & 5 & 6 & 7 & 8 \\
+\midrule
+$L_{i}$ & 1 & 5839 & 2 & 45 & 4 & 91 & 8 & 182 \\
+$R_{i}$ & 2873 & 126 & 1437 & 64 & 719 & 32 & 360 & 16 \\
+\midrule
+$i$ & 9 & 10 & 11 & 12 & 13 & 14 & 15 & 16 \\
+\midrule
+$L_{i}$ & 16 & 364 & 32 & 728 & 64 & 1456 & 128 & 2919 \\
+$R_{i}$ & 180 & 8 & 90 & 4 & 45 & 2 & 5746 & 1 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+For $0 \le x_{i} < A$, use successive division to write
+\[
+  x_{i} = c_{i} + 256^{d_{i}} (\ell _{i}+L_{i} r_{i}), \quad 0 \le c_{i} < 256^{d_{i}}, \quad 0 \le \ell _{i} < L_{i}.
+\]
+Then $0 \le r_{i} < R_{i}$. Write $c_{i}$ privately and store $r_{i}+R_{i} \ell _{i+1}$ in the shared field to the right. The word fits since $R_{i} L_{i+1} \le 256^{w_{i}}$. Its remainder modulo $R_{i}$ belongs to the left block and the quotient belongs to the right. This recovers all digits from the specified window alone. The two exterior digits vanish since $L_{1}=R_{16}=1$. This is \texttt{joint128}.
+
+\textbf{Scope.} The extra byte of reading saves one byte per frame. Tight packing is simpler. Updating a shared word requires preserving its other digit. A valid change to that word can alter both blocks undetected. Neither format provides integrity protection or promises a single physical I/O.
+
+\textbf{Prior work.} See \href{https://people.csail.mit.edu/mip/papers/succinct/succinct.pdf}{P\u{a}tra\c{s}cu, \emph{Succincter}}, \href{https://people.csail.mit.edu/mip/papers/trits/paper.pdf}{Dodis, P\u{a}tra\c{s}cu and Thorup, \emph{An Alternative to Arithmetic Coding with Local Decodability}, Lemma 3} and \href{https://www.cs.princeton.edu/~hy2/files/succinct_dict.pdf}{Yu, \emph{Nearly Optimal Static Las Vegas Succinct Dictionary}, Definition 4.15}. The specific contribution here is a finite byte schedule with matching lower bounds for this access model.
+
+\clearpage
+\section{Scoring a compressed trace}\label{app:L}
+
+Suppose a planner will evaluate several layouts on the same log. Reconstructing the ID lists for every candidate would exaggerate the benefit of operating on ranks. We compare four ways of answering the same question from the same 3,648 bytes. The input is \texttt{ef128}, the grouped Elias--Fano format from Appendix~\ref{app:J}. Its payload is 28.75\% smaller than \texttt{pair20}, which preserves token order.
+
+\textbf{What survives.} Each 228-byte block gives 128 sorted colex ranks, including repetitions. For a layout $L$ let $D(L,r)$ be the number of distinct devices among the four experts of rank $r$. If $p_{i}$ is the position of the $i$th set bit counted from zero, and $u_{i}$ is the stored 12-bit low part, the exact block cost is
+\[
+  \sum _{i=0}^{127} D(L,u_{i} + 4096 (p_{i}-i)).
+\]
+Indeed, the second argument is the original rank at sorted position $i$. Summing a function over a permutation preserves the sum. One may tabulate the costs for $L$ in colex order once and accumulate the entries as the ranks arrive. This still decodes Elias--Fano. It skips the per-token conversion from rank to expert IDs.
+
+\begin{center}
+\small\setlength{\tabcolsep}{7pt}\renewcommand{\arraystretch}{1.12}
+\begin{tabular}{@{}llcc@{}}
+\toprule
+Method & What a rank supplies & Table bytes & Per frame \\
+\midrule
+Binary & IDs by inverse binomial search & 1,280 & 8,192 \\
+ID book & Four IDs from a shared array & 2,541,504 & 8,192 \\
+Masks & 64-bit expert incidence mask & 5,083,008 & 16,384 \\
+Dense & One cost byte for this layout & 635,376 & 8,192 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The final column counts a reusable array of IDs, masks or 32-bit ranks in the native implementation. A streaming single-layout scan needs none of those arrays. Binary uses the compiled binomial constants. The two shared arrays survive layout changes. Masks count nonempty intersections with four 64-bit device sets. Dense rebuilds a cost table for each new layout. Keeping eight costs per rank takes 5,083,008 bytes. These counts exclude allocation overhead, scratch space, inputs and output.
+
+\textbf{Checks and a failure.} On twelve logs from~\citet{r4}, the two ordered formats returned the original set at every position in 384 shuffled block reads. All four native methods agreed with direct set counting on all $228 \times 16 = 3648$ layout-block comparisons. The 228 recorded rows can repeat layouts. If we ask for the first token alone, sorting within the first block changed the set on all twelve logs and the cost on 106 of the 228 rows. For example, swapping a token confined to one device with a token touching all four leaves the same compressed block but changes that prefix cost by three.
+
+\textbf{Context.} Querying encoded values is standard. See \href{https://web.stanford.edu/class/cs245/spr2019/readings/c-store-compression.pdf}{Abadi, Madden and Ferreira, \emph{Integrating Compression and Execution in Column-Oriented Database Systems}}. For a different use of local Elias--Fano lists see \href{https://pages.di.unipi.it/rossano/assets/pdf/papers/SIGIR14.pdf}{Ottaviano and Venturini, \emph{Partitioned Elias--Fano Indexes}}.
+
+\clearpage
+\subsection{When does the table pay for itself?}\label{app:L.1}
+
+We repeated the comparison on one CPU thread with the same twelve calibration logs. Each native job starts with compressed bytes unless marked resident. The eight alternatives are the first eight distinct partitions in the recorded layouts, ignoring device names. This experiment times evaluation of given layouts. It does not evaluate their statistical quality.
+
+\begin{center}
+\small\setlength{\tabcolsep}{9pt}\renewcommand{\arraystretch}{1.12}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+Job, in $\mu$s & Binary & ID book & Masks & Dense \\
+\midrule
+Build table only & --- & 1063 & 2652 & 802.5 \\
+First one, with builds & 280.6 & 1094 & 2674 & 844.8 \\
+First eight, with builds & 300.2 & 1112 & 2696 & 6572 \\
+New layout & 280.3 & 36.54 & 38.34 & 842.8 \\
+Eight new layouts & 298.2 & 60.95 & 65.95 & 6530 \\
+Resident, eight new & 25.45 & 25.08 & 27.70 & 6534 \\
+Resident, prepared & 3.21 & 3.19 & 3.31 & 1.31 \\
+12 frames, per frame & 276.6 & 35.26 & 36.81 & 99.45 \\
+192 frames, per frame & 276.1 & 33.61 & 35.29 & 35.47 \\
+768 frames, per frame & 276.6 & 33.51 & 35.06 & 32.46 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The two first-use rows include filling the shared dictionaries. All other queries may reuse those dictionaries. Dense pays to build each new layout's table. Multi-layout jobs decode a frame just once. The last three rows apply a single new layout to a cyclic stream of the twelve frames, paying setup once per stream. They test reuse on the same small working set. Resident queries start from the relevant array. With both array and layout ready we isolate accumulation. In practice an unchanged answer can itself be cached.
+
+\textbf{Decision.} For one fresh frame, binary search avoided the construction cost. With a shared ID book, decoding once was effective when changing layouts. Dense beat the ID book in only one of nine rounds at 192 frames and eight of nine at 768. The ranges overlap at 768. There is no portable crossover estimate here.
+
+\textbf{Python comparison.} At fixed layout, processing one frame from bytes took 1.43 ms with the table prepared, against 4.34 ms for the original decoder followed by scoring. Filling the table took 80.67 ms. With the ranks or IDs already in lists the respective times fell to 153.4 and 340.3 $\mu$s. An in-memory 128-token read took 243.0, 245.6 and 274.6 $\mu$s for tight packing, shared windows and paired 20-bit IDs. Grouped Elias--Fano took 253.9 $\mu$s and returned sorted sets.
+
+\textbf{Protocol.} Medians of nine native and seven Python round means, after warm-up, with shuffled method order. Windows x64, Core i9-13900HX, MSVC 19.41 with optimization and CPython 3.13.7. Native buffers were preallocated. Archive I/O, candidate generation, process startup and model execution are excluded. The accompanying timing files report every round. These are local costs on a single machine. They do not measure distributed speed.
+
+\end{document}
